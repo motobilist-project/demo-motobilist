@@ -24,7 +24,7 @@ function outline(car, families) {
 }
 
 // The MOTOBILIST sign must be whole in every preset view that shows the back wall: inside the
-// phone picture, not under the Studio / Garasi buttons, not behind the car or a lamp.
+// picture, not under the Studio / Garasi buttons, not behind the car or a lamp.
 const BUTTONS = { width: 136, height: 46 }; // px, top right corner, with 2 px to spare
 function checkSign(garage, car, body, report) {
   const { root, boxes } = garage;
@@ -36,6 +36,8 @@ function checkSign(garage, car, body, report) {
   let pictures = 0;
   const screens = [];
   for (const w of [360, 375, 390, 412]) for (let h = 280; h <= 640; h += 10) screens.push([w, h]);
+  // Tablets and desktops: every shape from upright to very wide, scaled to a usual height.
+  for (let aspect = 0.75; aspect <= 3.4; aspect += 0.05) for (const h of [420, 560, 840]) if (aspect * h > 600) screens.push([Math.round(aspect * h), h]);
   for (const [w, h] of screens) {
     const camera = new THREE.PerspectiveCamera(FOV, w / h, 0.1, 100);
     for (const [name, focus] of [['persp', 'front_bumper'], ['persp', 'side_skirt'], ['persp', 'rear_bumper'], ['side', 'side_skirt'], ['front', 'front_bumper'], ['rear', 'rear_bumper'], ['top', 'front_bumper']]) {
@@ -72,7 +74,7 @@ function checkSign(garage, car, body, report) {
     }
   }
   const list = [...problems];
-  report(!list.length, `${car.id}: tulisan MOTOBILIST utuh di ${pictures} gambar HP, jarak tepi paling kecil ${least.toFixed(0)} px${list.length ? ` -> ${list.length} masalah, contoh ${list.slice(0, 6).join('; ')}` : ''}`);
+  report(!list.length, `${car.id}: tulisan MOTOBILIST utuh di ${pictures} gambar (HP, tablet, desktop), jarak tepi paling kecil ${least.toFixed(0)} px${list.length ? ` -> ${list.length} masalah, contoh ${list.slice(0, 6).join('; ')}` : ''}`);
 }
 
 export function checkGarage(cars, kitsFor, { report, triangles, vertices }) {

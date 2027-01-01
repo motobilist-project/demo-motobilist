@@ -161,7 +161,15 @@ function renderAccessories() {
   note.textContent = refused.map((p) => `${p.name}: ${reasonFor(p)}${model.wanted.has(p.id) ? ' (menunggu)' : ''}.`).join(' ');
   actions.replaceChildren(note, resetButton());
 }
-const resetButton = () => button('Reset ke standar', { key: 'reset', disabled: isFull('standard'), onClick: () => fullKit('standard') });
+// Small phones show only "Reset", so the longest kit name next to it still fits.
+function resetButton() {
+  const b = button('Reset', { key: 'reset', label: 'Reset ke standar', disabled: isFull('standard'), onClick: () => fullKit('standard') });
+  const rest = document.createElement('span');
+  rest.className = 'rest';
+  rest.textContent = ' ke standar';
+  b.append(rest);
+  return b;
+}
 
 function renderLibrary() {
   // Rebuilding the buttons would drop keyboard focus, so put it back afterwards.

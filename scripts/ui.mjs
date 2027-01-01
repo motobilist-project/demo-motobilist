@@ -274,6 +274,49 @@ async function layout([width, height]) {
     assert(seen.every((s) => s.corner), 'tombol latar lebih besar dari yang dihitung cek garasi');
     return `viewport ${seen.map((s) => `${s.view.toFixed(0)}%`).join(' / ')}, tombol terkecil ${Math.min(...seen.map((s) => s.button))} px`;
   });
+  // Every kit name on every body, as a part and as a full kit. The text itself is measured:
+  // a centred label that is too wide also sticks out on the left, which scrollWidth misses.
+  await test(`semua nama kit muat di ${width} px`, async () => {
+    const { names, tight, least } = await page.evaluate(() => {
+      const press = (k) => document.querySelector(`[data-key=${k}]`).click();
+      const names = new Set();
+      const tight = new Set();
+      let least = Infinity;
+      const look = () => {
+        for (const b of document.querySelectorAll('button')) {
+          const text = document.createRange();
+          text.selectNodeContents(b);
+          const [t, r] = [text.getBoundingClientRect(), b.getBoundingClientRect()];
+          // A check mark drawn by CSS stands before the text and is not part of the range.
+          const mark = getComputedStyle(b, '::before').content === 'none' ? 0 : 14;
+          const room = Math.min(t.left - mark - r.left, r.right - t.right, r.left, innerWidth - r.right);
+          least = Math.min(least, room);
+          if (room < 2) tight.add(`${b.textContent} ${room.toFixed(1)}`);
+        }
+        names.add(document.querySelector('[data-key=full]').textContent);
+      };
+      for (const body of ['coupe', 'hatchback', 'suv']) {
+        press(`body-${body}`);
+        for (const slot of ['front_bumper', 'side_skirt', 'rear_bumper']) {
+          document.querySelector(`[data-slot=${slot}]`).click();
+          for (const f of [...document.querySelectorAll('#variants button:not(:disabled)')].map((b) => b.dataset.key)) {
+            press(f);
+            look();
+            for (const v of [...document.querySelectorAll('.ab button')].map((b) => b.dataset.key)) {
+              press(v);
+              look();
+              press('full');
+              look();
+            }
+          }
+        }
+      }
+      return { names: [...names], tight: [...tight], least };
+    });
+    assert(names.length >= 11, `hanya ${names.length} nama: ${names}`);
+    assert(!tight.length, `terpotong: ${tight.join(', ')}`);
+    return `${names.length} nama, ruang tersempit ${least.toFixed(1)} px`;
+  });
   await page.close();
 }
 
@@ -293,7 +336,7 @@ async function address() {
   });
 }
 
-await Promise.all([switching(), stage(), memory('reduce'), memory('no-preference'), address(), ...[[360, 640], [375, 667], [390, 844]].map(layout)]);
+await Promise.all([switching(), stage(), memory('reduce'), memory('no-preference'), address(), ...[[360, 640], [375, 667], [390, 844], [1280, 800]].map(layout)]);
 await speed(); // alone, so nothing else uses the processor
 await browser.close();
 await server.close();

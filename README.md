@@ -19,7 +19,7 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run check -- coupe-01 campuran   # hanya 8 kombinasi campuran dengan semua aksesori
     npm run check -- suv-01 alur         # hanya sambungan tiga alur Old Style
     npm run check -- suv-01 aksesori     # semua aksesori di semua kit
-    npm run check -- garasi              # garasi: segitiga, jarak ke mobil, mobil tidak terhalang, tulisan utuh di HP
+    npm run check -- garasi              # garasi: segitiga, jarak ke mobil, mobil tidak terhalang, tulisan utuh di HP dan desktop
     npm run ui        # build lalu uji halamannya: memori, render, tata letak HP, kecepatan (butuh Chrome)
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
     npm run shots -- bodi   # hanya part Standar di ketiga bodi

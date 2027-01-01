@@ -51,8 +51,8 @@ export const SHELF = 2.3; // m, above the roof line of the SUV as seen from the 
 // rear view, so there they move to the part in the picture. x = left end of the sign, middle of
 // the skirts; narrow = screens below this width to height ratio.
 export const SIGN = {
-  y: 2.93, width: 2.6, narrow: 1.9,
-  wide: { sign: -2.35, width: 2.6, skirts: 1.75 },
+  y: 2.85, width: 2.3, narrow: 1.9,
+  wide: { sign: -1.75, width: 2.3, skirts: 1.75 },
   front: { sign: -2.8, width: 1.95, skirts: 1.75 },
   frontShort: { sign: -4, width: 1.95, skirts: 1.75 }, // picture wider than high: clear of the Studio / Garasi buttons
   side: { sign: -2, width: 1.95, skirts: 1.75 },

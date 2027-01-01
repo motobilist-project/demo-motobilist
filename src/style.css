@@ -1,0 +1,19 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #2b2b2b; color: #e4e4e4;
+  font: 13px/1.4 system-ui, sans-serif; }
+#app { display: flex; flex-direction: column; height: 100%; }
+header, footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 12px; background: #2b2b2b; }
+header { justify-content: space-between; border-bottom: 1px solid #1d1d1d; }
+footer { justify-content: center; border-top: 1px solid #1d1d1d;
+  padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+header span { color: #a8a8a8; }
+#viewport { position: relative; flex: 1; overflow: hidden; min-height: 0; touch-action: none; }
+#viewport canvas { display: block; }
+#label { position: absolute; left: 12px; bottom: 10px; color: #cfcfcf; pointer-events: none; }
+.group { display: flex; }
+button { min-height: 36px; padding: 0 12px; font: inherit; color: #d6d6d6; background: #474747;
+  border: 1px solid #1d1d1d; cursor: pointer; }
+button + button { border-left: 0; }
+button[aria-pressed="true"] { background: #6a6a6a; color: #fff; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }

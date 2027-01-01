@@ -1,0 +1,15 @@
+[
+  {
+    "id": "coupe-01",
+    "name": "Coupe generik",
+    "bodyType": "coupe",
+    "dimensions": {
+      "length": 4.4,
+      "width": 1.8,
+      "wheelbase": 2.62,
+      "wheelRadius": 0.34,
+      "wheelWidth": 0.24,
+      "rideHeight": 0.19
+    }
+  }
+]

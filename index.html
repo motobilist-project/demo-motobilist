@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Motobilist Prototype</title>
+  <meta name="claude:search" content="Prototype konfigurator 3D mobil Motobilist. Coupe generik bisa diputar, digeser, diperbesar, dilihat dari depan, samping, dan atas, dengan mode solid atau wireframe bernuansa monokrom.">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <strong>Motobilist</strong>
+      <span id="car-name"></span>
+    </header>
+    <main id="viewport">
+      <div id="label">Prototype. Gambar konsep.</div>
+    </main>
+    <footer>
+      <div class="group" id="views" role="group" aria-label="Tampilan">
+        <button data-view="persp" aria-pressed="true">3D</button>
+        <button data-view="front" aria-pressed="false">Depan</button>
+        <button data-view="side" aria-pressed="false">Samping</button>
+        <button data-view="top" aria-pressed="false">Atas</button>
+      </div>
+      <div class="group" id="shading" role="group" aria-label="Shading">
+        <button data-mode="solid" aria-pressed="true">Solid</button>
+        <button data-mode="wire" aria-pressed="false">Wireframe</button>
+      </div>
+    </footer>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -9,14 +9,19 @@ const DISTANCE = 0.38; // m
 
 const running = new WeakMap();
 
-export function playInstall(viewport, part, slot) {
+const FROM = { front_bumper: 'x', side_skirt: 'z', rear_bumper: '-x' };
+
+// `from` is an axis, or a slot name for parts that move together with that slot.
+export function playInstall(viewport, part, origin) {
+  const from = FROM[origin] ?? origin;
   const pieces = [];
   const box = new THREE.Box3();
   for (const m of part.children) {
     if (!m.isMesh) continue;
     const dir = new THREE.Vector3();
-    if (slot === 'front_bumper') dir.x = 1;
-    else if (slot === 'rear_bumper') dir.x = -1;
+    if (from === 'x') dir.x = 1;
+    else if (from === '-x') dir.x = -1;
+    else if (from === 'y') dir.y = 1;
     else dir.z = Math.sign(box.setFromObject(m).getCenter(new THREE.Vector3()).z);
     pieces.push({ m, home: m.position.clone(), dir });
   }

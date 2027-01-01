@@ -2,7 +2,7 @@ import { clamp, lerp } from '../geometry/curve.js';
 import { panel } from '../geometry/panel.js';
 import { mesh } from '../viewport/materials.js';
 import { RIM } from './anchors.js';
-import { bar, belt, beltOpening, exhaust, group, recess, rounded } from './tools.js';
+import { bar, belt, beltOpening, exhaust, group, recess, rounded, HAS_EXHAUST, withMounts } from './tools.js';
 
 // WARISAN: 90s coupe. Three parallel grooves run around the car at one height.
 // A keeps the belt whole below the mouth. B runs the belt into soft dark openings, where
@@ -68,7 +68,7 @@ function front(anchor, through) {
     openings.push(...line.holes);
   }
   const skin = panel(chart, anchor.outline(() => low), { holes: [...openings, ...fogs.holes], out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
-  return group('warisan-front', mesh(skin, 'paint'), meshes, fogs.meshes);
+  return withMounts(group('warisan-front', mesh(skin, 'paint'), meshes, fogs.meshes), { canard: { from: 0.86, base: out } });
 }
 
 function skirt(anchor, through) {
@@ -126,7 +126,7 @@ function rear(anchor, through) {
     meshes = [recess(chart, oval, 0.06, 'trim', 0.012, out), ...exhaust(chart.point(c, y, 0.03), 0.056, 0.1, dir, pipe), ...line.floors];
   }
   const skin = panel(chart, anchor.outline(() => low), { holes, out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
-  return group('warisan-rear', mesh(skin, 'paint'), meshes);
+  return withMounts(group('warisan-rear', mesh(skin, 'paint'), meshes), { exhaust: HAS_EXHAUST });
 }
 
 const family = (through) => ({

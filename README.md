@@ -19,8 +19,8 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run check -- coupe-01 campuran   # hanya kombinasi campuran dan sambungan alur WARISAN
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
 
-Uji tanpa label: buka alamat yang sama dengan `?uji=1`. Tujuh varian per bagian, urutan diacak
-tiap dibuka, hanya huruf. Ada mode siluet, dan jawabannya di tombol paling bawah.
+Uji tanpa label: buka alamat yang sama dengan `?uji=1`. Paling banyak lima varian per bagian, urutan
+diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false` di `src/data/parts.json`. Ada mode siluet, dan jawabannya di tombol paling bawah.
 
 ## Struktur
 
@@ -31,7 +31,10 @@ tiap dibuka, hanya huruf. Ada mode siluet, dan jawabannya di tombol paling bawah
 - `src/body/body.js`: bagian tetap (bodi, lampu, kabin, spion, roda).
 - `src/kits/anchors.js`: anchor per slot, lebar dan tingginya dihitung dari permukaan bodi.
 - `src/data/parts.json`: katalog part (slot, nama, keluarga, versi A/B, id kit, kompatibilitas, harga).
-- `src/kits/standard.js`, `jalan.js`, `lintasan.js`, `bilah.js`, `warisan.js`: desain tiap keluarga kit, satu fungsi
+- `src/data/presets.json`: aksesori yang ikut terpasang lewat tombol Full kit.
+- `src/kits/accessories.js`: aksesori tempel. Posisinya dihitung dari bodi atau bumper yang terpasang.
+- `referensi/`: gambar arah desain.
+- `src/kits/standard.js`, `jalan.js`, `jalan-b.js`, `lintasan.js`, `lintasan-b.js`, `bilah.js`, `warisan.js`: desain tiap keluarga kit, satu fungsi
   `generator(anchor) => THREE.Group` per slot. Tidak ada angka khusus per mobil.
 - `src/kits/tools.js`: alat gambar bersama (bukaan, sirip, batang, knalpot).
 - `src/app.js`: konfigurator dan panel library. `src/uji.js`: halaman uji tanpa label.

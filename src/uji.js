@@ -18,7 +18,8 @@ const CAMERAS = {
 const MODES = { solid: '#393939', silhouette: '#dcdcdc' };
 
 const car = cars[0];
-const catalog = parts.filter((p) => p.compatibility.includes(car.bodyType));
+const MAX = 5; // more than this and nobody can keep them apart
+const catalog = parts.filter((p) => p.uji && p.compatibility.includes(car.bodyType));
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(...SIZE, false);
@@ -42,7 +43,7 @@ const shoot = () => new Promise((done) => {
 
 const rows = SLOTS.map((slot) => ({
   slot,
-  items: shuffle(catalog.filter((p) => p.slot === slot)).map((part, i) => ({ part, letter: String.fromCharCode(65 + i), src: {} })),
+  items: shuffle(catalog.filter((p) => p.slot === slot).slice(0, MAX)).map((part, i) => ({ part, letter: String.fromCharCode(65 + i), src: {} })),
 }));
 
 async function draw(mode) {

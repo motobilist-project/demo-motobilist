@@ -1,5 +1,6 @@
 import cars from './data/cars.json';
 import parts from './data/parts.json';
+import presets from './data/presets.json';
 import { SLOTS } from './kits/index.js';
 import { createCar } from './viewport/car.js';
 import { playInstall, stopInstall } from './viewport/install.js';
@@ -33,7 +34,8 @@ wire.addEventListener('click', () => {
 
 // Part library: family buttons, plus a small A/B choice for families with two versions.
 const catalog = parts.filter((p) => p.compatibility.includes(car.bodyType));
-const families = [...new Set(catalog.map((p) => p.family))];
+const extras = catalog.filter((p) => p.slot === 'accessory');
+const families = [...new Set(catalog.filter((p) => p.family).map((p) => p.family))];
 const partOf = (slot, kit) => catalog.find((p) => p.slot === slot && p.kit === kit);
 const kitsOf = (family) => [...new Map(catalog.filter((p) => p.family === family).map((p) => [p.kit, p])).values()];
 const title = (p) => (p.variant ? `${p.name} ${p.variant}` : p.name);
@@ -44,7 +46,7 @@ const lastKit = Object.fromEntries(families.map((f) => [f, kitsOf(f)[0].kit]));
 const slots = $('slots');
 const variants = $('variants');
 const actions = $('actions');
-let activeSlot = SLOTS[0];
+let activeSlot = SLOTS[0]; // a slot, or 'accessory'
 
 function button(text, { pressed, key, label, onClick, disabled = false }) {
   const b = document.createElement('button');
@@ -57,28 +59,75 @@ function button(text, { pressed, key, label, onClick, disabled = false }) {
   return b;
 }
 
-function install(choice) {
+// `extra` lists the accessories that must be on afterwards; leave it out to keep them.
+function install(choice, extra) {
   for (const [slot, kit] of Object.entries(choice)) {
     selected[slot] = kit;
     lastKit[partOf(slot, kit).family] = kit;
     if (model.mounted[slot].userData.kit === kit) continue;
     stopInstall(model.mounted[slot]);
+    for (const a of Object.values(model.fitted)) stopInstall(a);
     playInstall(viewport, model.setPart(slot, kit), slot);
+    // Accessories on this bumper were rebuilt and move in together with it.
+    for (const a of Object.values(model.fitted)) if (a.userData.slot === slot) playInstall(viewport, a, slot);
   }
+  if (extra) for (const { id } of extras) toggle(id, extra.includes(id));
   viewport.render();
   renderLibrary();
 }
-const fullKit = (kit) => Object.fromEntries(SLOTS.map((slot) => [slot, kit]));
+function toggle(id, on) {
+  if (model.fitted[id]) stopInstall(model.fitted[id]);
+  const added = model.setAccessory(id, on);
+  if (added) playInstall(viewport, added, added.userData.from);
+}
+const presetOf = (kit) => presets[kit] ?? [];
+const fullKit = (kit) => install(Object.fromEntries(SLOTS.map((slot) => [slot, kit])), presetOf(kit));
+const isFull = (kit) => SLOTS.every((slot) => selected[slot] === kit)
+  && extras.every(({ id }) => Boolean(model.fitted[id]) === presetOf(kit).includes(id));
+// Accessories that are best seen from behind.
+const REAR = ['lip-spoiler', 'exhaust-tip', 'roof-fin'];
+
+function renderAccessories() {
+  variants.replaceChildren(...extras.map((p) => {
+    const on = Boolean(model.fitted[p.id]);
+    const why = on ? null : model.whyNot(p.id);
+    return button(p.name, {
+      key: `accessory-${p.id}`, pressed: on, disabled: Boolean(why), label: `${p.name}: ${why ?? p.description}`,
+      onClick: () => {
+        toggle(p.id, !on);
+        if (!on) {
+          viewport.setFocus(REAR.includes(p.id) ? 'rear_bumper' : 'front_bumper');
+          showView('persp');
+        }
+        viewport.render();
+        renderLibrary();
+      },
+    });
+  }));
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.textContent = extras.filter((p) => !model.fitted[p.id] && model.whyNot(p.id)).map((p) => `${p.name}: ${model.whyNot(p.id)}.`).join(' ');
+  actions.replaceChildren(note, resetButton());
+}
+const resetButton = () => button('Reset ke standar', { key: 'reset', disabled: isFull('standard'), onClick: () => fullKit('standard') });
 
 function renderLibrary() {
   // Rebuilding the buttons would drop keyboard focus, so put it back afterwards.
   const focused = document.activeElement?.dataset?.key;
-  const current = partOf(activeSlot, selected[activeSlot]);
+  const current = activeSlot === 'accessory' ? null : partOf(activeSlot, selected[activeSlot]);
+  const count = Object.keys(model.fitted).length;
+  variants.classList.toggle('toggles', !current);
   for (const tab of slots.children) {
     const slot = tab.dataset.slot;
     tab.setAttribute('aria-selected', String(slot === activeSlot));
-    tab.querySelector('small').textContent = title(partOf(slot, selected[slot]));
+    tab.querySelector('small').textContent = slot === 'accessory' ? (count ? `${count} terpasang` : 'Tidak ada') : title(partOf(slot, selected[slot]));
   }
+  if (current) renderKits(current);
+  else renderAccessories();
+  if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus();
+}
+
+function renderKits(current) {
   variants.replaceChildren(...families.map((family) => {
     const kit = family === current.family ? current.kit : lastKit[family];
     const p = partOf(activeSlot, kit);
@@ -97,16 +146,14 @@ function renderLibrary() {
     key: `version-${v.variant}`, pressed: v.kit === current.kit, label: title(partOf(activeSlot, v.kit)),
     onClick: () => install({ [activeSlot]: v.kit }),
   })));
-  const isFull = (kit) => SLOTS.every((slot) => selected[slot] === kit);
   const standard = current.kit === 'standard';
   actions.replaceChildren(
     ...(versions.length > 1 ? [ab] : []),
     button(standard ? 'Full kit' : `Full kit ${title(current)}`, {
-      key: 'full', pressed: !standard && isFull(current.kit), disabled: standard, onClick: () => install(fullKit(current.kit)),
+      key: 'full', pressed: !standard && isFull(current.kit), disabled: standard, onClick: () => fullKit(current.kit),
     }),
-    button('Reset ke standar', { key: 'reset', disabled: isFull('standard'), onClick: () => install(fullKit('standard')) }),
+    resetButton(),
   );
-  if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus();
 }
 
 slots.addEventListener('click', (e) => {
@@ -114,8 +161,10 @@ slots.addEventListener('click', (e) => {
   if (!tab) return;
   activeSlot = tab.dataset.slot;
   // Turn the car so the chosen part faces the user.
-  viewport.setFocus(activeSlot);
-  showView('persp');
+  if (activeSlot !== 'accessory') {
+    viewport.setFocus(activeSlot);
+    showView('persp');
+  }
   renderLibrary();
 });
 

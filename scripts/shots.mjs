@@ -6,7 +6,7 @@ import { preview } from 'vite';
 import { chromium } from 'playwright';
 
 const parts = JSON.parse(fs.readFileSync('src/data/parts.json'));
-const kits = [...new Map(parts.map((p) => [p.kit, p])).values()];
+const kits = [...new Map(parts.filter((p) => p.kit).map((p) => [p.kit, p])).values()];
 fs.mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, strictPort: false }, logLevel: 'error' });
 const url = server.resolvedUrls.local[0];
@@ -47,6 +47,11 @@ async function capture(device, width, height, scale, kit) {
     await page.waitForTimeout(200);
     await page.screenshot({ path: `shots/${device}-${kit}-${name}.png` });
   }
+  const accessoryTab = async () => {
+    await page.click('[data-slot=accessory]');
+    await page.screenshot({ path: `shots/${device}-${kit}-aksesori.png` });
+    return page.evaluate(() => Math.round((document.querySelector('#viewport').offsetHeight / innerHeight) * 100));
+  };
   const size = await page.evaluate(() => ({
     top: document.querySelector('#viewport').offsetTop,
     height: document.querySelector('#viewport').offsetHeight,
@@ -56,6 +61,7 @@ async function capture(device, width, height, scale, kit) {
     rows: new Set([...document.querySelectorAll('#display button')].map((b) => Math.round(b.getBoundingClientRect().top))).size,
     overflow: [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
   }));
+  size.accessory = await accessoryTab();
   await page.close();
   return size;
 }
@@ -73,6 +79,33 @@ async function captureTest(file, width, height, scale) {
   await page.click('header button');
   await page.screenshot({ path: `shots/${file}-jawaban.png` });
   await page.close();
+}
+
+// Same camera and picture size as the drawings in referensi/, placed next to them.
+const REFERENCES = { 'jalan-b': /^Kit[ _]Jalan[ _]B\./i, 'lintasan-b': /^Kit[ _]Lintasan[ _]B\./i };
+async function captureReference(kit, file) {
+  const page = await open(1664, 1000, 1);
+  const { family, variant } = kits.find((p) => p.kit === kit);
+  await page.click(`[data-key=family-${family}]`);
+  await page.click(`[data-key=version-${variant}]`);
+  await page.click('[data-key=full]');
+  const rest = await page.evaluate(() => innerHeight - document.querySelector('#viewport').offsetHeight);
+  await page.setViewportSize({ width: 1664, height: 804 + rest });
+  const own = [];
+  for (const slot of ['front_bumper', 'side_skirt', 'rear_bumper']) {
+    await page.click(`[data-slot=${slot}]`);
+    await page.waitForTimeout(200);
+    own.push((await page.screenshot({ clip: await page.locator('#viewport').boundingBox() })).toString('base64'));
+  }
+  await page.close();
+  const ref = fs.readFileSync(`referensi/${file}`).toString('base64');
+  const sheetPage = await browser.newPage({ viewport: { width: 1664, height: 400 } });
+  const head = (t) => `<b>${t}</b>`;
+  await sheetPage.setContent(`<!DOCTYPE html><style>body{margin:0;background:#1d1d1d;color:#eee;font:20px sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+    b{padding:8px}div{overflow:hidden;aspect-ratio:1664/804}img{display:block;width:100%}.r img{width:300%}</style>${head('Referensi')}${head('Hasil')}
+    ${own.map((o, i) => `<div class="r"><img style="margin-left:-${i * 100.2}%" src="data:image/jpeg;base64,${ref}"></div><div><img src="data:image/png;base64,${o}"></div>`).join('')}`);
+  await sheetPage.screenshot({ path: `shots/referensi-${kit}.png`, fullPage: true });
+  await sheetPage.close();
 }
 
 // Contact sheet: one row per kit, one column per angle.
@@ -101,15 +134,16 @@ const jobs = [
 const sizes = [];
 const queue = [
   ...jobs.map((job, i) => async () => { sizes[i] = await capture(...job); }),
+  ...Object.entries(REFERENCES).flatMap(([kit, name]) => fs.readdirSync('referensi').filter((f) => name.test(f)).map((f) => () => captureReference(kit, f))),
   () => captureTest('uji-hp', 390, 844, 2),
-  () => captureTest('uji-semua', 1920, 940, 1),
+  () => captureTest('uji-semua', 1400, 940, 1),
 ];
 await Promise.all(Array.from({ length: Math.max(2, Math.floor(os.cpus().length / 2)) }, async () => {
   while (queue.length) await queue.shift()();
 }));
 jobs.forEach(([name, w, h, , kit], i) => {
   const s = sizes[i];
-  if (kit === 'bilah-a') console.log(`${name} ${w}x${h}: viewport ${s.viewport}%, smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
+  if (kit === 'bilah-a') console.log(`${name} ${w}x${h}: viewport ${s.viewport}% (${s.accessory}% in the accessory tab), smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
 });
 const sizeOf = (name) => sizes[jobs.findIndex((j) => j[0] === name)];
 

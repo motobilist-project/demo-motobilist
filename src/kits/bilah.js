@@ -2,7 +2,7 @@ import { clamp, lerp } from '../geometry/curve.js';
 import { panel, strip } from '../geometry/panel.js';
 import { mesh } from '../viewport/materials.js';
 import { RIM } from './anchors.js';
-import { exhaust, facing, group, mirrored, recess, trayOut, undertray } from './tools.js';
+import { exhaust, facing, group, mirrored, recess, trayOut, undertray, HAS_EXHAUST, withMounts } from './tools.js';
 
 // BILAH: one cut angle repeated on every part, straight lines only, like a golok blade.
 // A cuts upwards to the outside, B cuts downwards.
@@ -44,7 +44,7 @@ function front(anchor, rising) {
   const z = zOf(anchor);
   const bottom = (a) => lerp(chin, base, clamp(z(a) / 0.3, 0, 1));
   const skin = panel(chart, anchor.outline(bottom, [anchor.aAtZ(0.3)]), { holes: openings, grid: [0.06, 0.045], rim: RIM, holeRim: 0.02 });
-  return group('bilah-front', mesh(skin, 'paint'), openings.map((o) => recess(chart, o, 0.08)));
+  return withMounts(group('bilah-front', mesh(skin, 'paint'), openings.map((o) => recess(chart, o, 0.08))), { canard: { from: 0.89 } });
 }
 
 function skirt(anchor, rising) {
@@ -140,7 +140,7 @@ function rear(anchor, rising) {
   const skin = panel(chart, anchor.outline(edge, [at, ab]), {
     holes, grid: [0.06, 0.045], holeRim: 0.02, rim: (a, y) => (Math.abs(a) < ab && y < edge(a) + 0.01 ? tray[0] + 0.02 : RIM),
   });
-  return group('bilah-rear', mesh(skin, 'paint'), slits.map((o) => recess(chart, o, 0.06)), undertray(anchor, ab, edge, ...tray), parts);
+  return withMounts(group('bilah-rear', mesh(skin, 'paint'), slits.map((o) => recess(chart, o, 0.06)), undertray(anchor, ab, edge, ...tray), parts), { exhaust: HAS_EXHAUST });
 }
 
 const family = (rising) => ({

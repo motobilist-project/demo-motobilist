@@ -3,11 +3,12 @@ import limitsData from '../data/limits.json' with { type: 'json' };
 import { buildBody } from '../body/body.js';
 import { createSurface } from '../body/surface.js';
 import { resolveAnchors } from '../kits/anchors.js';
+import { accessories } from '../kits/accessories.js';
 import { kits, SLOTS } from '../kits/index.js';
 import { resolveLimits } from '../kits/limits.js';
 import { applyShading, disposeGeometry } from './materials.js';
 
-// A car = fixed body + one swappable part per slot.
+// A car = fixed body + one swappable part per slot + any number of accessories.
 export function createCar(car) {
   const surface = createSurface(car);
   const limits = resolveLimits(limitsData, car);
@@ -17,22 +18,48 @@ export function createCar(car) {
   root.add(...buildBody(car, surface, anchors));
 
   const mounted = {};
+  const fitted = {}; // accessory id -> group
+  const ctx = { surface, anchors, limits, mounted };
   let mode = 'solid';
+  const remove = (part) => {
+    root.remove(part);
+    disposeGeometry(part);
+  };
   const api = {
-    root, surface, anchors, limits, mounted,
+    root, surface, anchors, limits, mounted, fitted,
+    // Why an accessory cannot be fitted right now, or null when it can.
+    whyNot: (id) => accessories[id].reason(ctx),
+    // Returns the new group, or null when nothing was added.
+    setAccessory(id, on) {
+      if (fitted[id]) {
+        if (on) return null;
+        remove(fitted[id]);
+        delete fitted[id];
+        return null;
+      }
+      if (!on || api.whyNot(id)) return null;
+      const next = accessories[id].build(ctx);
+      next.userData = { accessory: id, slot: accessories[id].slot, from: accessories[id].from };
+      applyShading(next, mode);
+      fitted[id] = next;
+      root.add(next);
+      return next;
+    },
     // Returns the new part, or null when it was already mounted.
     setPart(slot, kit) {
       if (mounted[slot]?.userData.kit === kit) return null;
       const next = kits[kit][slot](anchors[slot]);
       const old = mounted[slot];
-      if (old) {
-        root.remove(old);
-        disposeGeometry(old);
-      }
-      next.userData = { slot, kit };
+      if (old) remove(old);
+      Object.assign(next.userData, { slot, kit });
       applyShading(next, mode);
       mounted[slot] = next;
       root.add(next);
+      // Accessories on this bumper are fitted again, or dropped when they no longer fit.
+      for (const id of Object.keys(fitted).filter((k) => accessories[k].slot === slot)) {
+        api.setAccessory(id, false);
+        api.setAccessory(id, true);
+      }
       return next;
     },
     setMode(name) {

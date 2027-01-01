@@ -46,6 +46,7 @@ export function panel(chart, outline, { holes = [], out = 0, grid = [0.06, 0.05]
   }
   const pos = [];
   const nor = [];
+  const uv = []; // flat coordinates in metres, used by the grille texture
   const idx = [];
   const ids = new Map();
   const vertex = (p) => {
@@ -55,6 +56,7 @@ export function panel(chart, outline, { holes = [], out = 0, grid = [0.06, 0.05]
       ids.set(key, pos.length / 3);
       pos.push(...chart.point(a, b, num(out, a, b)));
       nor.push(...normalAt(chart, a, b, out));
+      uv.push(a, b);
     }
     return ids.get(key);
   };
@@ -77,11 +79,14 @@ export function panel(chart, outline, { holes = [], out = 0, grid = [0.06, 0.05]
             return [chart.point(a, b, o), chart.point(a, b, o - num(depth, a, b))];
           });
           pushQuad(pos, nor, idx, quad[0], quad[2], quad[3], quad[1]);
+          while (uv.length / 2 < pos.length / 3) uv.push(...pts[k]);
         }
       }
     });
   }
-  return toGeometry(pos, nor, idx);
+  const g = toGeometry(pos, nor, idx);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
 }
 
 function pushQuad(pos, nor, idx, a, b, c, d) {

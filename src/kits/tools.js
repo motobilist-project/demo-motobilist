@@ -16,6 +16,15 @@ export function group(name, ...children) {
   return g;
 }
 
+// What a bumper offers to accessories. canard: { from: start as a fraction of half the width,
+// base: sculpted offset }. exhaust: { z, f, out } for the open end. A string is the reason
+// why the accessory cannot be fitted.
+export const withMounts = (part, mounts) => {
+  part.userData.mounts = mounts;
+  return part;
+};
+export const HAS_EXHAUST = 'Bumper ini sudah punya knalpot';
+
 // Mirror a half outline (positive side, top centre to bottom centre) into a closed one.
 export const symmetric = (half) => [...half, ...half.filter((p) => p[0] > 1e-6).reverse().map(([a, y]) => [-a, y])];
 export const mirrored = (loop) => loop.map(([a, y]) => [-a, y]).reverse();
@@ -31,6 +40,10 @@ export const bumperPoint = (anchor) => (z, f) => {
 // folded edge of the painted panel ends.
 export const recess = (chart, outline, depth, material = 'trim', start = 0.02, base = () => 0) =>
   mesh(panel(chart, outline, { out: (a, y) => base(a, y) - depth, rim: -Math.max(0, depth - start), grid: [0.1, 0.08] }), material);
+
+// Honeycomb floor of an opening. It closes the painted edge, so give the panel a holeRim of
+// at least `depth`: the texture only works on the floor, not on side walls.
+export const grille = (chart, outline, depth, base) => recess(chart, outline, depth, 'grille', depth, base);
 
 // Horizontal bar across an opening, as a raised strip on the chart.
 export function bar(chart, a0, a1, yFn, thickness, { out = 0, depth = 0.02, material = 'lens', n = 12 } = {}) {

@@ -2,9 +2,9 @@ import { lerp, smoothstep } from '../geometry/curve.js';
 import { panel, sweep } from '../geometry/panel.js';
 import { mesh } from '../viewport/materials.js';
 import { GAP, RIM } from './anchors.js';
-import { bar, bumperPoint, exhaust, fin, group, mirrored, recess, rod, rounded, symmetric, trayOut, undertray } from './tools.js';
+import { bar, bumperPoint, exhaust, fin, group, mirrored, recess, rod, rounded, symmetric, trayOut, undertray, HAS_EXHAUST, withMounts } from './tools.js';
 
-// LINTASAN: functional track kit. Big dark openings and flat plates in dark trim.
+// LINTASAN A: functional track kit. Big dark openings and flat plates in dark trim.
 
 function frontBumper(anchor) {
   const { chart, edgeEnd, limits } = anchor;
@@ -42,19 +42,7 @@ function frontBumper(anchor) {
     return rod(chart.point(low, top, chart.reach(low, top, ends - 0.02, sides)), chart.point(high[0], high[1], -0.004), 0.008, 'light');
   });
 
-  // Two canards per corner, climbing towards the wheel.
-  const canards = [-1, 1].flatMap((k) => [[0.34, 0.5], [0.58, 0.72]].map(([f0, f1], i) => {
-    const a0 = P(0.83 + 0.02 * i, 0)[0];
-    const a1 = edgeEnd - 0.015;
-    const section = (a, t) => {
-      const v = lerp(height(f0)(a), height(f1)(a), t ** 1.3);
-      const full = Math.min(0.038, chart.reach(a, v, limits.maxExtraFront - 0.006, limits.maxExtraSide - 0.004));
-      const w = full * smoothstep(0, 0.35, t) ** 0.7 + 0.001;
-      return [[-0.01, v], [w, v + 0.006], [w, v + 0.013], [-0.01, v + 0.012]];
-    };
-    return mesh(sweep(chart, k * a0, k * a1, section, { steps: 16 }), 'trim');
-  }));
-  return group('lintasan-front', mesh(skin, 'paint'), recess(chart, mouth, 0.09), bars, struts, splitter, rods, canards);
+  return withMounts(group('lintasan-front', mesh(skin, 'paint'), recess(chart, mouth, 0.09), bars, struts, splitter, rods), { canard: { from: 0.83 } });
 }
 
 function sideSkirt(anchor) {
@@ -115,7 +103,7 @@ function rearBumper(anchor) {
     const [a, y] = P(k * 0.49, 0.32);
     return exhaust(chart.point(a, y, 0.035), 0.05, 0.13, dir);
   });
-  return group('lintasan-rear', mesh(skin, 'paint'), vents.map((v) => recess(chart, v, 0.06)), slats, undertray(anchor, outer, edge, ...tray), fins, pipes);
+  return withMounts(group('lintasan-rear', mesh(skin, 'paint'), vents.map((v) => recess(chart, v, 0.06)), slats, undertray(anchor, outer, edge, ...tray), fins, pipes), { exhaust: HAS_EXHAUST });
 }
 
 export const lintasan = { front_bumper: frontBumper, side_skirt: sideSkirt, rear_bumper: rearBumper };

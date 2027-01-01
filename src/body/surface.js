@@ -227,6 +227,7 @@ export function createSurface(car) {
   };
 
   return {
+    rearGlassX: lerp(c.peakX, c.rearX, 0.36), // upper edge of the rear glass
     S, base, archR, axle, hl, shoulder, topAt, sAtX, sAtZ, outline, wall, side, deck, deckLoop, cabin, edge, edgeAt, beltY, roof,
   };
 }

@@ -2,9 +2,9 @@ import { lerp, smoothstep } from '../geometry/curve.js';
 import { panel, sweep } from '../geometry/panel.js';
 import { mesh } from '../viewport/materials.js';
 import { GAP, RIM } from './anchors.js';
-import { bar, bumperPoint, fin, group, mirrored, recess, rounded, symmetric, trayOut, undertray } from './tools.js';
+import { bar, bumperPoint, fin, group, mirrored, recess, rounded, symmetric, trayOut, undertray, withMounts } from './tools.js';
 
-// JALAN: smooth street kit. One calm surface, slim openings, a thin continuous lip.
+// JALAN A: smooth street kit. One calm surface, slim openings, a thin continuous lip.
 
 // Thin painted lip with a dark groove above it. Returns meshes and the height of its top.
 function lip(anchor, a0, a1, y, ends, sides, fade = 0) {
@@ -79,7 +79,7 @@ function rearBumper(anchor) {
   });
   const tray = [0.04, 0.012];
   const fins = [-0.27, 0, 0.27].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.03, 0.022));
-  return group('jalan-rear', mesh(skin, 'paint'), outlets.map((o) => recess(chart, o, 0.07)), corners.map((c) => c.meshes), undertray(anchor, outer, edge, ...tray), fins);
+  return withMounts(group('jalan-rear', mesh(skin, 'paint'), outlets.map((o) => recess(chart, o, 0.07)), corners.map((c) => c.meshes), undertray(anchor, outer, edge, ...tray), fins), { exhaust: { z: 0.365, f: 0.16, out: 0.03 } });
 }
 
 export const jalan = { front_bumper: frontBumper, side_skirt: sideSkirt, rear_bumper: rearBumper };

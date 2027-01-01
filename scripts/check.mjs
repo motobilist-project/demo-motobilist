@@ -1,5 +1,6 @@
 // Geometry checks for every kit part on every car. Usage: npm run check [-- car-id [family]]
-// Use "campuran" as the family for mixed kits and the WARISAN groove heights.
+// Use "campuran" as the family for mixed kits with all accessories and the WARISAN groove
+// heights, "aksesori" for every accessory on every kit.
 // Every car and kit family runs in its own process, a few at a time, to keep the run short.
 // Also runs on made-up extreme cars, so an anchor mistake shows up before new bodies exist.
 import { spawn } from 'node:child_process';
@@ -9,10 +10,12 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { audit } from '../src/geometry/panel.js';
 import { createCar } from '../src/viewport/car.js';
+import { accessories } from '../src/kits/accessories.js';
 import { kits, SLOTS } from '../src/kits/index.js';
 import { rampAngle } from '../src/kits/limits.js';
 
 const parts = JSON.parse(fs.readFileSync(new URL('../src/data/parts.json', import.meta.url)));
+const presets = JSON.parse(fs.readFileSync(new URL('../src/data/presets.json', import.meta.url)));
 const cars = JSON.parse(fs.readFileSync(new URL('../src/data/cars.json', import.meta.url)));
 
 const variant = (id, dimensions, shape, anchors) => {
@@ -44,11 +47,21 @@ function checkCatalog() {
   for (const p of parts) {
     if (ids.has(p.id)) out.push(`id ganda ${p.id}`);
     ids.add(p.id);
-    if (!kits[p.kit]?.[p.slot]) out.push(`${p.id} tidak punya generator`);
+    if (p.slot === 'accessory' ? !accessories[p.id] : !kits[p.kit]?.[p.slot]) out.push(`${p.id} tidak punya generator`);
     for (const key of ['name', 'compatibility', 'price']) if (!p[key]?.length) out.push(`${p.id} tanpa ${key}`);
   }
   for (const f of Object.keys(kits)) for (const s of SLOTS) {
     if (!parts.some((p) => p.kit === f && p.slot === s)) out.push(`${f}/${s} tidak ada di parts.json`);
+  }
+  for (const id of Object.keys(accessories)) if (!ids.has(id)) out.push(`aksesori ${id} tidak ada di parts.json`);
+  for (const [kit, list] of Object.entries(presets)) {
+    if (kit.startsWith('_')) continue;
+    if (!kits[kit]) out.push(`preset ${kit} tidak punya kit`);
+    for (const id of list) if (!accessories[id]) out.push(`preset ${kit} memakai aksesori ${id} yang tidak ada`);
+  }
+  for (const s of SLOTS) {
+    const n = parts.filter((p) => p.slot === s && p.uji).length;
+    if (n > 5) out.push(`${s} punya ${n} varian uji, maksimal 5`);
   }
   return out;
 }
@@ -56,7 +69,7 @@ function checkCatalog() {
 const all = [...cars, ...stress];
 const [only, onlyFamily] = process.argv.slice(2);
 if (!only) {
-  const jobs = all.flatMap((car) => [...Object.keys(kits), 'campuran'].map((family) => [car.id, family]));
+  const jobs = all.flatMap((car) => [...Object.keys(kits), 'campuran', 'aksesori'].map((family) => [car.id, family]));
   const run = (args) => new Promise((done) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args]);
     let text = '';
@@ -180,19 +193,80 @@ function checkSolid(model, label) {
 // Families can be mixed freely. Size and wheel clearance are checked per part, so a mix only
 // has to prove that neighbours stay out of each other's zone and that nothing opens up.
 const MIXES = [
-  ['bilah-a', 'warisan-a', 'lintasan'], ['warisan-b', 'bilah-b', 'jalan'],
-  ['lintasan', 'bilah-a', 'warisan-b'], ['jalan', 'warisan-b', 'bilah-a'],
-  ['standard', 'lintasan', 'bilah-b'], ['bilah-b', 'standard', 'warisan-a'],
-  ['warisan-a', 'jalan', 'bilah-b'], ['lintasan', 'warisan-a', 'standard'],
+  ['bilah-a', 'warisan-a', 'lintasan-b'], ['warisan-b', 'bilah-b', 'jalan-b'],
+  ['lintasan-b', 'bilah-a', 'warisan-b'], ['jalan-b', 'lintasan-b', 'bilah-a'],
+  ['standard', 'lintasan-a', 'jalan-b'], ['bilah-b', 'jalan-b', 'warisan-a'],
+  ['warisan-a', 'jalan-a', 'lintasan-b'], ['lintasan-a', 'warisan-a', 'standard'],
 ];
 function checkMixes(model) {
   for (const mix of MIXES) {
     SLOTS.forEach((slot, i) => model.setPart(slot, mix[i]));
+    for (const id of Object.keys(accessories)) model.setAccessory(id, true);
     model.root.updateMatrixWorld(true);
     const [front, skirt, rear] = SLOTS.map((slot) => new THREE.Box3().setFromObject(model.mounted[slot], true));
     const between = Math.min(front.min.x - skirt.max.x, skirt.min.x - rear.max.x);
     report(between > 0, `${mix.join(' + ')}: jarak antar part ${(between * 100).toFixed(1)} cm`);
     checkSolid(model, mix.join(' + '));
+  }
+  for (const id of Object.keys(accessories)) model.setAccessory(id, false);
+}
+
+// Every accessory on every kit: inside the limits, out of the wheels, and touching the car.
+function checkAccessories(model, d) {
+  const { limits: L, surface } = model;
+  for (const id of Object.keys(accessories)) {
+    const { slot } = accessories[id];
+    const problems = [];
+    const refused = new Map();
+    let worst = 0;
+    let n = 0;
+    for (const kit of slot ? Object.keys(kits) : ['standard']) {
+      if (slot) model.setPart(slot, kit);
+      const why = model.whyNot(id);
+      if (why) {
+        refused.set(why, [...(refused.get(why) ?? []), kit]);
+        if (model.setAccessory(id, true) || model.fitted[id]) problems.push(`${kit}: terpasang padahal ditolak`);
+        continue;
+      }
+      const part = model.setAccessory(id, true);
+      model.root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(part, true);
+      n = Math.max(n, triangles(part));
+      const e = 1e-3;
+      if (box.max.x > surface.hl + L.maxExtraFront + e) problems.push(`${kit}: terlalu maju`);
+      if (-box.min.x > surface.hl + L.maxExtraRear + e) problems.push(`${kit}: terlalu mundur ${((-box.min.x - surface.hl) * 100).toFixed(1)} cm`);
+      if (Math.max(box.max.z, -box.min.z) > d.width / 2 + L.maxExtraSide + e) problems.push(`${kit}: terlalu lebar`);
+      if (box.min.y < L.minGroundClearance - e) problems.push(`${kit}: clearance ${(box.min.y * 100).toFixed(1)} cm`);
+      let inWheel = 0;
+      let bad = 0;
+      vertices(part, (v) => {
+        if (!Number.isFinite(v.x + v.y + v.z)) bad++;
+        for (const ax of [surface.axle, -surface.axle]) {
+          if (Math.hypot(v.x - ax, v.y - d.wheelRadius) < d.wheelRadius + 0.02 && Math.abs(v.z) > d.width / 2 - d.wheelWidth - 0.022) inWheel++;
+        }
+      });
+      if (bad) problems.push(`${kit}: ${bad} titik rusak`);
+      if (inWheel) problems.push(`${kit}: ${inWheel} titik di ruang roda`);
+      // Loose parts: every connected piece on each side must come close to the car itself.
+      const rest = model.root.children.filter((c) => c !== part && c.name !== 'wheels');
+      for (const m of part.children) {
+        let near = Infinity;
+        const seen = new Set();
+        vertices(m, (v) => {
+          const key = v.toArray().map((c) => c.toFixed(3)).join();
+          if (near < 0.004 || seen.has(key)) return;
+          seen.add(key);
+          for (const r of rest) near = Math.min(near, distanceTo(r, v, 0.03));
+        });
+        // Louvers rest on the frame of the same accessory.
+        worst = Math.max(worst, near);
+        if (near > 0.012) problems.push(`${kit}: bagian melayang ${(near * 1000).toFixed(0)} mm`);
+      }
+      model.setAccessory(id, false);
+    }
+    if (n > L.maxTrianglesPerPart) problems.push(`${n} segitiga`);
+    const no = [...refused].map(([why, list]) => `; "${why}" di ${list.join(', ')}`).join('');
+    report(!problems.length, `aksesori ${id}: ${n} segitiga, jarak ke bodi maks ${(worst * 1000).toFixed(1)} mm${no}${problems.length ? ' -> ' + [...new Set(problems)].join(', ') : ''}`);
   }
 }
 
@@ -239,6 +313,7 @@ for (const car of selected) {
   report(!nan.length, 'semua titik valid');
   console.log(`        total mobil ${triangles(model.root)} segitiga`);
 
+  if (onlyFamily === 'aksesori') checkAccessories(model, d);
   if (onlyFamily === 'campuran') {
     checkMixes(model);
     checkBelt(model);
@@ -298,7 +373,7 @@ for (const car of selected) {
   let meshes = 0;
   old.traverse((o) => { if (o.isMesh) { meshes++; o.geometry.addEventListener('dispose', () => freed++); } });
   model.setMode('wire');
-  model.setPart('front_bumper', old.userData.kit === 'standard' ? 'jalan' : 'standard');
+  model.setPart('front_bumper', old.userData.kit === 'standard' ? 'jalan-a' : 'standard');
   let solid = 0;
   model.root.traverse((o) => { if (o.isMesh && !o.material.wireframe) solid++; });
   report(!solid && freed === meshes && !old.parent, `ganti part saat wireframe: ${solid} mesh salah mode, ${freed}/${meshes} geometri lama dibebaskan`);

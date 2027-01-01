@@ -27,6 +27,9 @@ const archTop = (surface, d, axleX, y0, y1) => {
   });
 };
 
+// Front door shut line: x at relative height t (0 = skirt seam, 1 = shoulder).
+export const frontDoorX = (surface, t) => lerp(surface.axle - surface.archR - 0.1, surface.axle - surface.archR - 0.17, t);
+
 // Painted side of the car: fenders, doors, lamp surrounds. Bumpers and rocker panels are
 // separate slots, so this panel stops at their seams.
 function sidePanel(surface, anchors, d, side) {
@@ -122,7 +125,7 @@ function details(surface, anchors, d) {
   const { side_skirt: sk, rear_bumper: rb } = anchors;
   const W = 0.007;
   const OUT = 0.0025;
-  const doorF = (t) => lerp(surface.axle - surface.archR - 0.1, surface.axle - surface.archR - 0.17, t);
+  const doorF = (t) => frontDoorX(surface, t);
   const doorR = (t) => lerp(-0.42, -0.56, t ** 1.6);
   for (const side of [1, -1]) {
     for (const door of [doorF, doorR]) {
@@ -188,7 +191,7 @@ function cabinPanels(surface, car) {
     ...range(10, (t) => [lerp(wsTop, wsBase, t), wsW(1 - t)]),
   ];
   // Rear glass: framed by paint all around, so the pillars run down into the trunk lid.
-  const rgTop = lerp(c.peakX, b, 0.36);
+  const rgTop = surface.rearGlassX;
   const rgEnd = lerp(b, c.peakX, 0.13);
   const rgW = (t) => lerp(0.55, 0.47, t);
   const rearGlass = rounded([[rgTop, rgW(0)], [rgEnd, rgW(1)], [rgEnd, -rgW(1)], [rgTop, -rgW(0)]], [0.09, 0.1, 0.1, 0.09], 6);

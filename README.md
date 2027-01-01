@@ -19,7 +19,7 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run check -- coupe-01 campuran   # hanya 8 kombinasi campuran dengan semua aksesori
     npm run check -- suv-01 alur         # hanya sambungan tiga alur Old Style
     npm run check -- suv-01 aksesori     # semua aksesori di semua kit
-    npm run check -- garasi              # garasi: jumlah segitiga, jarak ke mobil, mobil tidak terhalang
+    npm run check -- garasi              # garasi: segitiga, jarak ke mobil, mobil tidak terhalang, tulisan utuh di HP
     npm run ui        # build lalu uji halamannya: memori, render, tata letak HP, kecepatan (butuh Chrome)
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
     npm run shots -- bodi   # hanya part Standar di ketiga bodi
@@ -62,11 +62,12 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/kits/tools.js`: alat gambar bersama (bukaan, sirip, batang, knalpot).
 - `src/app.js`: konfigurator dan panel library. `src/uji.js`: halaman uji tanpa label.
 - `src/viewport/install.js`: animasi part baru masuk dari arah pemasangannya.
-- `src/viewport/viewport.js`: kamera, latar, dan render. Sudut kamera khusus garasi ada di `GARAGE`.
+- `src/viewport/viewport.js`: latar, render, dan gerak kamera. `framing.js`: posisi kamera tiap tombol
+  tampilan, termasuk sudut khusus garasi (`GARAGE`).
 - `src/viewport/garage/`: bengkel di sekitar mobil, dibuat sekali saat pertama ditampilkan.
   `index.js`: susunan tiap dinding dan kapan dinding disembunyikan. `props.js`: semua benda, rak kit,
   dan ukuran ruang (`ROOM`, `SHELF`). `floor.js`: lantai, garis bay, dan bayangan mobil.
-  `sign.js`: huruf MOTOBILIST. `batch.js`: menggabung benda jadi satu mesh per dinding.
+  `sign.js`: huruf MOTOBILIST. Di layar sempit tulisannya pindah ke bagian dinding yang terlihat (`SIGN`). `batch.js`: menggabung benda jadi satu mesh per dinding.
   Bumper dan skirt di rak dibuat oleh generator kit yang sama dengan yang dipakai mobil.
 - `src/geometry/`: pembuat panel melengkung dari pola datar.
 

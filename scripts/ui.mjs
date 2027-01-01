@@ -245,6 +245,8 @@ async function layout([width, height]) {
     button: Math.min(...[...document.querySelectorAll('button')].map((b) => b.offsetHeight)),
     wide: Math.max(0, ...[document.documentElement, ...document.querySelectorAll('header, footer, #variants, #actions, .group')].map((e) => e.scrollWidth - e.clientWidth)),
     cut: [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
+    // The sign check in check-garage.mjs counts on this corner being no larger.
+    corner: (() => { const [v, s] = ['#viewport', '#stages'].map((q) => document.querySelector(q).getBoundingClientRect()); return v.right - s.left <= 136 && s.bottom - v.top <= 46; })(),
     note: [...document.querySelectorAll('#label, #label small')].every((e) => e.getBoundingClientRect().width > 0)
       && /Legalitas pemasangan belum diverifikasi/.test(document.querySelector('#label').innerText),
   }));
@@ -269,6 +271,7 @@ async function layout([width, height]) {
     assert(seen.every((s) => s.button >= 36), 'tombol di bawah 36 px');
     assert(seen.every((s) => !s.wide && !s.cut.length), `melebar ${JSON.stringify(seen.map((s) => [s.wide, s.cut]))}`);
     assert(seen.every((s) => s.note), 'catatan hilang');
+    assert(seen.every((s) => s.corner), 'tombol latar lebih besar dari yang dihitung cek garasi');
     return `viewport ${seen.map((s) => `${s.view.toFixed(0)}%`).join(' / ')}, tombol terkecil ${Math.min(...seen.map((s) => s.button))} px`;
   });
   await page.close();

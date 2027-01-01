@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { accessories } from '../src/kits/accessories.js';
 import { SLOTS } from '../src/kits/index.js';
 import { createCar } from '../src/viewport/car.js';
+import { FOV, frame } from '../src/viewport/framing.js';
 import { createGarage } from '../src/viewport/garage/index.js';
 
 const MAX_TRIANGLES = 20000;
@@ -20,6 +21,58 @@ function outline(car, families) {
   }
   model.dispose();
   return box;
+}
+
+// The MOTOBILIST sign must be whole in every preset view that shows the back wall: inside the
+// phone picture, not under the Studio / Garasi buttons, not behind the car or a lamp.
+const BUTTONS = { width: 136, height: 46 }; // px, top right corner, with 2 px to spare
+function checkSign(garage, car, body, report) {
+  const { root, boxes } = garage;
+  const sign = root.getObjectByName('sign');
+  const lamps = root.getObjectByName('lamps');
+  const size = { ...car.dimensions, height: car.shape.cabin.height };
+  const problems = new Set();
+  let least = Infinity;
+  let pictures = 0;
+  const screens = [];
+  for (const w of [360, 375, 390, 412]) for (let h = 280; h <= 640; h += 10) screens.push([w, h]);
+  for (const [w, h] of screens) {
+    const camera = new THREE.PerspectiveCamera(FOV, w / h, 0.1, 100);
+    for (const [name, focus] of [['persp', 'front_bumper'], ['persp', 'side_skirt'], ['persp', 'rear_bumper'], ['side', 'side_skirt'], ['front', 'front_bumper'], ['rear', 'rear_bumper'], ['top', 'front_bumper']]) {
+      const { target, offset } = frame(name, { focus, aspect: w / h, size, garage: true });
+      camera.position.copy(target).add(offset);
+      camera.lookAt(target);
+      camera.updateMatrixWorld();
+      garage.update(camera.position, camera.aspect);
+      root.updateMatrixWorld(true);
+      const label = `${w}x${h} ${name} ${focus}`;
+      if (!sign.visible) {
+        if (name === 'persp' || name === 'side') problems.add(`${label}: tidak tampil`);
+        continue;
+      }
+      if (sign.material.opacity < 0.99) problems.add(`${label}: memudar`);
+      pictures++;
+      const box = new THREE.Box2();
+      const p = new THREE.Vector3();
+      const ray = new THREE.Ray(camera.position.clone());
+      const hit = new THREE.Vector3();
+      const blockers = [body, ...(lamps.visible ? boxes.filter((b) => b.mesh === 'lamps').map((b) => b.box) : [])];
+      const at = sign.geometry.attributes.position;
+      for (let i = 0; i < at.count; i++) {
+        p.fromBufferAttribute(at, i).applyMatrix4(sign.matrixWorld);
+        ray.direction.copy(p).sub(ray.origin).normalize();
+        if (blockers.some((b) => ray.intersectBox(b, hit) && hit.distanceTo(ray.origin) < p.distanceTo(ray.origin))) problems.add(`${label}: tertutup`);
+        p.project(camera);
+        box.expandByPoint(new THREE.Vector2(((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h));
+      }
+      const margin = Math.min(box.min.x, w - box.max.x, box.min.y);
+      least = Math.min(least, margin);
+      if (margin < 4) problems.add(`${label}: terpotong, sisa ${margin.toFixed(0)} px`);
+      if (box.max.x > w - BUTTONS.width && box.min.y < BUTTONS.height) problems.add(`${label}: di bawah tombol`);
+    }
+  }
+  const list = [...problems];
+  report(!list.length, `${car.id}: tulisan MOTOBILIST utuh di ${pictures} gambar HP, jarak tepi paling kecil ${least.toFixed(0)} px${list.length ? ` -> ${list.length} masalah, contoh ${list.slice(0, 6).join('; ')}` : ''}`);
 }
 
 export function checkGarage(cars, kitsFor, { report, triangles, vertices }) {
@@ -40,6 +93,8 @@ export function checkGarage(cars, kitsFor, { report, triangles, vertices }) {
     const free = body.clone().expandByVector(new THREE.Vector3(ROOM_AROUND, 0.1, ROOM_AROUND));
     const hits = boxes.filter((b) => b.box.intersectsBox(free)).map((b) => b.name);
     report(!hits.length, `${car.id}: tidak ada benda dalam ${ROOM_AROUND * 100} cm dari mobil${hits.length ? ` -> ${hits.join(', ')}` : ''}`);
+
+    checkSign(garage, car, body, report);
 
     // Look at the car from everywhere, and follow the line of sight to points all over it.
     const points = [];

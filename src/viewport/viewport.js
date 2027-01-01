@@ -1,25 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FOV, frame } from './framing.js';
 
-// Camera directions for the preset views.
-const VIEWS = {
-  front: new THREE.Vector3(1, 0, 0),
-  rear: new THREE.Vector3(-1, 0, 0),
-  side: new THREE.Vector3(0, 0, 1),
-  top: new THREE.Vector3(0, 1, 0.0001),
-};
-
-// The 3D view looks at the part being edited.
-const FOCUS = {
-  front_bumper: new THREE.Vector3(1, 0.42, 0.95),
-  side_skirt: new THREE.Vector3(-0.22, 0.3, 1),
-  rear_bumper: new THREE.Vector3(-1, 0.42, 0.95),
-};
-
-// In the garage the 3D view sits lower and a little further back, so the wall behind the car
-// is in the picture. Keeps the car whole: the target may only move near it.
-// `lift` moves the picture of the plain views up, without changing the size of the car.
-const GARAGE = { rise: 0.14, back: 1.3, look: 0.46, lookTall: 0.3, lift: 0.25 };
+// Keeps the car whole in the garage: the camera target may only move near it.
 const REACH = new THREE.Vector3(1.6, 1.5, 0.9);
 
 export function createViewport(container) {
@@ -31,7 +14,7 @@ export function createViewport(container) {
   const plain = new THREE.Color('#393939');
   scene.background = plain;
 
-  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
   controls.minDistance = 3;
@@ -84,7 +67,7 @@ export function createViewport(container) {
   const draw = () => {
     if (inGarage) {
       constrain();
-      garage.update(camera.position);
+      garage.update(camera.position, camera.aspect);
     }
     renderer.render(scene, camera);
   };
@@ -133,38 +116,18 @@ export function createViewport(container) {
     return () => { if (running.delete(a)) step(1); };
   }
 
-  // The framing was tuned on a 4.40 x 1.80 x 1.29 m car; other sizes shift it by the difference.
-  let more = { length: 0, width: 0, height: 0 };
   let currentView = 'persp';
   let focus = 'front_bumper';
   let stopCamera = () => {};
   function setView(name, smooth = false) {
     stopCamera();
     currentView = name;
-    const target = new THREE.Vector3(0, 0.62 + more.height / 2, 0);
-    // Pull back far enough for the car to fit, including on portrait screens.
-    const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const along = 2.5 + more.length / 2;
-    const across = 1.25 + more.width / 2;
-    const halfWidth = { persp: along - (focus === 'side_skirt' ? 0.05 : 0.2), front: across, rear: across, side: along, top: camera.aspect < 1 ? across + 0.05 : along }[name];
-    const halfHeight = name === 'top' ? (camera.aspect < 1 ? along : across + 0.05) : 1.2 + more.height / 2;
-    let dist = Math.max(halfWidth / (tan * camera.aspect), halfHeight / tan) + 1;
-    // On a portrait screen, turn the top view so the car runs vertically.
-    const dir = name === 'top' && camera.aspect < 1
-      ? new THREE.Vector3(-0.0001, 1, 0)
-      : (VIEWS[name] ?? FOCUS[focus]).clone();
-    if (inGarage && name === 'persp') {
-      const tall = camera.aspect < 1;
-      dir.y = GARAGE.rise;
-      target.y += tall ? GARAGE.lookTall : GARAGE.look;
-      if (!tall) dist *= GARAGE.back;
-    } else if (inGarage && name !== 'top') target.y += GARAGE.lift;
+    const { target, offset: goal } = frame(name, { focus, aspect: camera.aspect, size, garage: inGarage });
     const place = (offset, centre) => {
       controls.target.copy(centre);
       camera.position.copy(centre).add(offset);
       controls.update();
     };
-    const goal = dir.clone().normalize().multiplyScalar(dist);
     if (!smooth) {
       place(goal, target);
       render();
@@ -212,8 +175,6 @@ export function createViewport(container) {
     animate,
     // `dimensions` from cars.json plus the height of the cabin.
     setCar(dimensions, height) {
-      const { length, width } = dimensions;
-      more = { length: length - 4.4, width: width - 1.8, height: height - 1.29 };
       size = { ...dimensions, height };
       garage?.fit(size);
       if (!userMoved) setView(currentView);

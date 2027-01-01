@@ -1,6 +1,7 @@
 // Screenshots of the production build for every kit. Usage: npm run shots [-- bodi]
 // A body type ("suv") only takes all kits on that body. "bodi" only takes the standard parts on every car body. Sheets per body: kit-semua-<body>.png.
-// "garasi" takes the garage with every body, big and phone size: garasi-<body>.png and garasi-hp.png.
+// "garasi" takes the garage with every body, big and phone size: garasi-<body>.png, and every preset
+// view on a phone: garasi-hp-360.png and garasi-hp-390.png.
 // Every other picture uses the plain studio, which shows the shapes best.
 // Uses the installed Chrome, so no browser download is needed.
 import fs from 'node:fs';
@@ -142,9 +143,10 @@ async function sheet(file, device, rows, angles, width, size) {
   await page.close();
 }
 
-// The garage around every body: 3D front, side, 3D rear.
+// The garage around every body: 3D front, side, 3D rear. Phones also 3D side, front, rear, top.
 async function captureGarage() {
   const SHOTS = [['front_bumper', 'persp'], ['side_skirt', 'side'], ['rear_bumper', 'persp']];
+  const PHONE = [...SHOTS, ['side_skirt', 'persp'], ['front_bumper', 'front'], ['rear_bumper', 'rear'], ['front_bumper', 'top']];
   const KIT = { coupe: ['lintasan', 'B'], hatchback: ['jalan', 'B'], suv: ['bilah', 'A'] };
   const collect = async (file, images, columns, width) => {
     const page = await browser.newPage({ viewport: { width, height: 300 } });
@@ -152,14 +154,14 @@ async function captureGarage() {
     await page.screenshot({ path: `shots/${file}`, fullPage: true });
     await page.close();
   };
-  const take = async (body, width, height, scale) => {
+  const take = async (body, width, height, scale, views = SHOTS) => {
     const page = await open(width, height, scale, `${url}?mobil=${body}`);
     const [family, version] = KIT[body] ?? ['jalan', 'A'];
     await page.click(`[data-key=family-${family}]`);
     await page.click(`[data-key=version-${version}]`);
     await page.click('[data-key=full]');
     const out = [];
-    for (const [slot, view] of SHOTS) {
+    for (const [slot, view] of views) {
       await page.click(`[data-slot=${slot}]`);
       await page.click(`[data-view=${view}]`);
       await drawn(page);
@@ -169,11 +171,12 @@ async function captureGarage() {
     return out;
   };
   const phones = await Promise.all(bodies.map(async (body) => {
-    const [big, phone] = await Promise.all([take(body, 1280, 800, 1), take(body, 390, 844, 2)]);
+    const [big, ...phone] = await Promise.all([take(body, 1280, 800, 1), take(body, 360, 640, 2, PHONE), take(body, 390, 844, 2, PHONE)]);
     await collect(`garasi-${body}.png`, big, 1, 1280);
     return phone;
   }));
-  await collect('garasi-hp.png', phones.flat(), 3, 1170);
+  await collect('garasi-hp-360.png', phones.flatMap((p) => p[0]), PHONE.length, 2100);
+  await collect('garasi-hp-390.png', phones.flatMap((p) => p[1]), PHONE.length, 2100);
 }
 if (inGarage) {
   await captureGarage();

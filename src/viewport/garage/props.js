@@ -46,6 +46,30 @@ function display(batch, anchors, kit, slot, x, y, z) {
 }
 
 export const SHELF = 2.3; // m, above the roof line of the SUV as seen from the side
+// The sign and the two skirts hang above the shelf and can slide along the wall. A narrow screen
+// shows only the left half of the wall in the 3D front view and only the right half in the 3D
+// rear view, so there they move to the part in the picture. x = left end of the sign, middle of
+// the skirts; narrow = screens below this width to height ratio.
+export const SIGN = {
+  y: 2.93, width: 2.6, narrow: 1.9,
+  wide: { sign: -2.35, width: 2.6, skirts: 1.75 },
+  front: { sign: -2.8, width: 1.95, skirts: 1.75 },
+  frontShort: { sign: -4, width: 1.95, skirts: 1.75 }, // picture wider than high: clear of the Studio / Garasi buttons
+  side: { sign: -2, width: 1.95, skirts: 1.75 },
+  rear: { sign: 0.06, width: 1.95, skirts: 3.2 },
+};
+export function wallSign(b) {
+  b.object('tulisan', () => drawSign('MOTOBILIST', 0, SIGN.y, SIGN.width, 0.03, (g) => b.add(g, 0.5, { at: [0, 0, 0.02], glow: true })));
+}
+export function wallSkirts(b) {
+  const anchors = makeDonor();
+  b.object('skirt pajangan', () => {
+    for (const [kit, y] of [['bilah-a', 3.14], ['lintasan-a', 2.9]]) {
+      display(b, anchors, kit, 'side_skirt', 0, y, 0.06);
+      for (const x of [-0.6, 0.6]) b.block(0.03, 0.05, 0.14, x, y - 0.05, 0.07, DARK);
+    }
+  });
+}
 export function kitRack(b) {
   const anchors = makeDonor();
   b.object('rak kit', () => {
@@ -55,13 +79,6 @@ export function kitRack(b) {
       b.block(0.03, 0.03, 0.42, x, SHELF - 0.18, 0.22, DARK, { turn: [-0.5, 0, 0] });
     }
     SHOWN.forEach((kit, i) => display(b, anchors, kit, 'front_bumper', -3.15 + 2.1 * i, SHELF, 0.04));
-  });
-  b.object('skirt dan tulisan', () => {
-    for (const [kit, y] of [['bilah-a', 3.14], ['lintasan-a', 2.9]]) {
-      display(b, anchors, kit, 'side_skirt', 1.75, y, 0.06);
-      for (const x of [1.15, 2.35]) b.block(0.03, 0.05, 0.14, x, y - 0.05, 0.07, DARK);
-    }
-    drawSign('MOTOBILIST', -2.35, 2.93, 2.6, 0.03, (g) => b.add(g, 0.5, { at: [0, 0, 0.02], glow: true }));
   });
 }
 

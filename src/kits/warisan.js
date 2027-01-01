@@ -11,9 +11,9 @@ import { bar, belt, beltOpening, exhaust, group, recess, rounded, HAS_EXHAUST, w
 const EDGE = 0.014; // painted edge left between a groove and the wheel arch
 
 // Full, round section: fattest in the middle, tucked in at the top seam and the lower edge.
-const bulge = (low, high, amount) => (a, y) => {
-  const t = clamp((y - low) / (high(a) - low), 0, 1);
-  return amount * (1 - Math.abs(2 * t - 1) ** 2.6) - 0.012 * (1 - clamp(t / 0.12, 0, 1)) ** 2;
+const bulge = (anchor, low, amount) => (a, y) => {
+  const t = clamp((y - low) / (anchor.seam(a) - low), 0, 1);
+  return amount * anchor.calm(a, y) * (1 - Math.abs(2 * t - 1) ** 2.6) - 0.012 * (1 - clamp(t / 0.12, 0, 1)) ** 2;
 };
 
 function circle(a, y, r, n = 28) {
@@ -21,11 +21,11 @@ function circle(a, y, r, n = 28) {
 }
 
 // Lower edge low enough to leave paint below the belt.
-const lowEdge = (anchor) => Math.max(Math.min(anchor.bottom(anchor.edgeEnd), anchor.belt.heights[0] - anchor.belt.width / 2 - 0.02), anchor.lowest(0.012));
+const lowEdge = (anchor) => Math.max(Math.min(anchor.bottom(anchor.edgeEnd), anchor.belt.heights[0] - anchor.belt.width / 2 - 0.02 * anchor.scale), anchor.lowest(0.012));
 
 function fogLamps(anchor, y, base) {
   const a = anchor.aAtZ(0.715 * (anchor.width / 2));
-  const r = 0.06;
+  const r = 0.06 * anchor.scale;
   const rims = [a, -a].map((c) => circle(c, y, r));
   return {
     holes: rims,
@@ -41,11 +41,11 @@ const blades = (anchor, chart, a0, a1, heights, base, depth, thickness = 0.014) 
   bar(chart, a0, a1, () => y, thickness, { out: (a, v) => base(a, v) - depth, depth: 0.014, material: 'paint' }));
 
 function front(anchor, through) {
-  const { chart, edgeEnd } = anchor;
+  const { chart, edgeEnd, scale: u } = anchor;
   const hw = anchor.width / 2;
   const { heights, width } = anchor.belt;
   const low = lowEdge(anchor);
-  const out = bulge(low, anchor.seam, 0.014);
+  const out = bulge(anchor, low, 0.014);
   const end = edgeEnd - EDGE;
   const seam = anchor.seam(0);
   const above = heights[2] + width / 2;
@@ -57,14 +57,14 @@ function front(anchor, through) {
   if (through) {
     const mouth = beltOpening(anchor, [-a, a], [heights[0] - width / 2 - 0.004, lerp(above, seam, 0.46)], 0.035, -end, end);
     openings = [mouth];
-    meshes = [recess(chart, mouth, 0.035, 'trim', 0.02, out), ...blades(anchor, chart, -a - 0.004, a + 0.004, heights, out, 0.012)];
+    meshes = [recess(chart, mouth, 0.035, 'trim', 0.02, out), ...blades(anchor, chart, -a - 0.004, a + 0.004, heights, out, 0.012, 0.014 * u)];
     meshes[0].name = 'belt';
   } else {
-    const [y0, y1] = [above + 0.04, seam - 0.06];
+    const [y0, y1] = [above + 0.04 * u, seam - 0.06 * u];
     const mouth = rounded([[-a, y0], [a, y0], [a, y1], [-a, y1]], 0.035, 6);
     const line = belt(anchor, chart, [[-end, end]], out);
     openings = [mouth];
-    meshes = [recess(chart, mouth, 0.07, 'trim', 0.012, out), ...blades(anchor, chart, -a - 0.004, a + 0.004, [0.25, 0.5, 0.75].map((f) => lerp(y0, y1, f)), out, 0.016), ...line.floors];
+    meshes = [recess(chart, mouth, 0.07, 'trim', 0.012, out), ...blades(anchor, chart, -a - 0.004, a + 0.004, [0.25, 0.5, 0.75].map((f) => lerp(y0, y1, f)), out, 0.016, 0.014 * u), ...line.floors];
     openings.push(...line.holes);
   }
   const skin = panel(chart, anchor.outline(() => low), { holes: [...openings, ...fogs.holes], out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
@@ -72,22 +72,22 @@ function front(anchor, through) {
 }
 
 function skirt(anchor, through) {
-  const { end, charts } = anchor;
+  const { end, freeEnd, charts, scale: u } = anchor;
   const { heights, width } = anchor.belt;
-  const low = Math.max(anchor.bottom(0) - (through ? 0.045 : 0.035), anchor.lowest());
-  const out = bulge(low, anchor.seam, through ? 0.032 : 0.026);
+  const low = Math.max(anchor.bottom(0) - (through ? 0.045 : 0.035) * u, anchor.lowest());
+  const out = bulge(anchor, low, (through ? 0.032 : 0.026) * u);
   const stop = end - EDGE;
   return group('warisan-skirt', charts.map((chart) => {
     let holes;
     let meshes;
     if (through) {
       // Cooling duct ahead of the rear wheel, in the same soft shape as the mouth.
-      const [x0, x1] = [-end + 0.05, -end + 0.36];
+      const [x0, x1] = [-freeEnd + 0.05, -freeEnd + 0.05 + 0.31 * u];
       const duct = beltOpening(anchor, [x0, x1], [heights[0] - width / 2 - 0.008, heights[2] + width / 2 + 0.008], 0.024, null, stop);
       holes = [duct];
       const floor = recess(chart, duct, 0.035, 'trim', 0.02, out);
       floor.name = 'belt';
-      meshes = [floor, ...blades(anchor, chart, x0 - 0.004, x1 + 0.004, heights, out, 0.01, 0.012)];
+      meshes = [floor, ...blades(anchor, chart, x0 - 0.004, x1 + 0.004, heights, out, 0.01, 0.012 * u)];
     } else {
       const line = belt(anchor, chart, [[-stop, stop]], out);
       holes = line.holes;
@@ -98,32 +98,32 @@ function skirt(anchor, through) {
 }
 
 function rear(anchor, through) {
-  const { chart, edgeEnd, dir } = anchor;
+  const { chart, edgeEnd, dir, scale: u } = anchor;
   const hw = anchor.width / 2;
   const { heights, width } = anchor.belt;
   const low = lowEdge(anchor);
-  const out = bulge(low, anchor.seam, 0.014);
+  const out = bulge(anchor, low, 0.014);
   const end = edgeEnd - EDGE;
   const pipe = { stretch: 1.9 };
   let holes;
   let meshes;
   if (through) {
     const a = anchor.aAtZ(0.37 * hw);
-    const [y0, y1] = [heights[0] - width / 2 - 0.004, heights[2] + width / 2 + 0.08];
+    const [y0, y1] = [heights[0] - width / 2 - 0.004, heights[2] + width / 2 + 0.08 * u];
     const opening = beltOpening(anchor, [-a, a], [y0, y1], 0.045, -end, end);
     const floor = recess(chart, opening, 0.035, 'trim', 0.02, out);
     floor.name = 'belt';
     holes = [opening];
-    meshes = [floor, ...exhaust(chart.point(0, (y0 + y1) / 2, 0.03), 0.06, 0.08, dir, pipe)];
+    meshes = [floor, ...exhaust(chart.point(0, (y0 + y1) / 2, 0.03), 0.06 * u, 0.08, dir, pipe)];
   } else {
     // One large oval outlet on the right, interrupting the belt.
     const c = -anchor.aAtZ(0.5 * hw); // negative side of the rear chart = right side of the car
-    const y = Math.max(heights[1] + 0.02, low + 0.095);
-    const [rx, ry] = [0.128, 0.068];
+    const y = Math.max(heights[1] + 0.02, low + 0.095 * u);
+    const [rx, ry] = [0.128 * u, 0.068 * u];
     const oval = Array.from({ length: 36 }, (_, i) => [c + Math.cos((i / 18) * Math.PI) * rx, y + Math.sin((i / 18) * Math.PI) * ry]);
     const line = belt(anchor, chart, [[-end, c - rx - 0.014], [c + rx + 0.014, end]], out);
     holes = [oval, ...line.holes];
-    meshes = [recess(chart, oval, 0.06, 'trim', 0.012, out), ...exhaust(chart.point(c, y, 0.03), 0.056, 0.1, dir, pipe), ...line.floors];
+    meshes = [recess(chart, oval, 0.06, 'trim', 0.012, out), ...exhaust(chart.point(c, y, 0.03), 0.056 * u, 0.1, dir, pipe), ...line.floors];
   }
   const skin = panel(chart, anchor.outline(() => low), { holes, out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
   return withMounts(group('warisan-rear', mesh(skin, 'paint'), meshes), { exhaust: HAS_EXHAUST });

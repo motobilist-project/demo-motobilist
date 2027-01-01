@@ -11,7 +11,8 @@ import { bumperPoint, exhaust, group, recess } from './tools.js';
 //   slot    bumper it sits on; it is rebuilt whenever that bumper changes
 //   from    direction it slides in from
 //   reason(ctx)  text for the user when it does not fit, otherwise null
-//   build(ctx)   THREE.Group. ctx = { surface, anchors, limits, mounted }
+//   build(ctx)   THREE.Group. ctx = { surface, anchors, limits, mounted, trim }, where trim =
+//                width of the factory overfender or 0
 
 const mountOf = (ctx, slot, name, fallback) => ctx.mounted[slot]?.userData.mounts?.[name] ?? fallback;
 const canardMount = (ctx) => mountOf(ctx, 'front_bumper', 'canard', { from: 0.86 });
@@ -32,20 +33,20 @@ const canard = {
     const m = canardMount(ctx);
     if (typeof m === 'string') return m;
     const a = ctx.anchors.front_bumper;
-    return a.edgeEnd - CANARD_END - a.aAtZ((m.from * a.width) / 2) < 0.1 ? 'Sudut bumper terlalu pendek' : null;
+    return a.freeEnd - CANARD_END - a.aAtZ((m.from * a.width) / 2) < 0.1 ? 'Sudut bumper terlalu pendek' : null;
   },
   build(ctx) {
     const anchor = ctx.anchors.front_bumper;
-    const { chart, edgeEnd, limits } = anchor;
+    const { chart, freeEnd, limits, scale: u } = anchor;
     const { from, base = () => 0 } = canardMount(ctx);
     const P = bumperPoint(anchor);
     return group('canard', SIDES.flatMap((k) => [[0.34, 0.5], [0.58, 0.72]].map(([f0, f1], i) => {
       const a0 = P(from + 0.02 * i, 0)[0];
-      const a1 = edgeEnd - CANARD_END;
+      const a1 = freeEnd - CANARD_END;
       const section = (a, t) => {
         const v = lerp(anchor.bottom(a), anchor.seam(a), lerp(f0, f1, t ** 1.3));
         const on = base(a, v);
-        const full = Math.min(0.038 + on, chart.reach(a, v, limits.maxExtraFront - 0.006, limits.maxExtraSide - 0.004));
+        const full = Math.min(0.038 * u + on, chart.reach(a, v, limits.maxExtraFront - 0.006, limits.maxExtraSide - 0.004));
         const w = lerp(on, full, smoothstep(0, 0.35, t) ** 0.7) + 0.001;
         return [[on - 0.01, v], [w, v + 0.006], [w, v + 0.013], [on - 0.01, v + 0.012]];
       };
@@ -94,17 +95,17 @@ const hoodVent = {
 };
 
 // Slanted plate behind the front wheel with three rising slots.
-const fenderEdges = ({ surface, anchors }) => {
+const fenderEdges = ({ surface, anchors, trim }) => {
   const sk = anchors.side_skirt;
   const wheelY = anchors.front_bumper.archCut.centerY;
-  const r = surface.archR;
+  const r = surface.archR + 1.3 * trim;
   const rear = (y) => {
     const t = clamp((y - sk.seam(sk.end)) / (surface.topAt(surface.sAtX(sk.end)) - sk.seam(sk.end)), 0, 1);
     return frontDoorX(surface, t) + 0.022;
   };
   const front = (y) => surface.axle - Math.sqrt(Math.max(0, r * r - (y - wheelY) ** 2)) - 0.03;
-  const y0 = wheelY + 0.1;
-  const y1 = Math.min(wheelY + 0.34, surface.topAt(surface.sAtX(sk.end)) - 0.1);
+  const y0 = wheelY + 0.1 + 2.4 * trim; // higher up, where an overfender leaves more room
+  const y1 = Math.min(y0 + 0.24, surface.topAt(surface.sAtX(sk.end)) - 0.1);
   return { rear, front, y0, y1 };
 };
 const fenderVent = {
@@ -144,7 +145,7 @@ const fenderVent = {
 // Lip on the trunk edge, growing out of the standard ducktail.
 const lipSpoiler = {
   from: 'y',
-  reason: () => null,
+  reason: ({ surface }) => (surface.hasTrunk ? null : 'Bodi ini tidak punya bibir bagasi'),
   build({ surface, anchors, limits }) {
     const { S, wall } = surface;
     const rb = anchors.rear_bumper;
@@ -177,7 +178,7 @@ const exhaustTip = {
     const anchor = ctx.anchors.rear_bumper;
     const { z, f, out } = exhaustMount(ctx);
     const P = bumperPoint(anchor);
-    const r = 0.042;
+    const r = 0.042 * anchor.scale;
     return group('exhaust-tip', SIDES.flatMap((k) => {
       const [a, y] = P(k * z, f);
       const low = ctx.limits.minGroundClearance + r + 0.02;

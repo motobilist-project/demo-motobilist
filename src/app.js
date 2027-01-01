@@ -1,4 +1,5 @@
 import { carFromAddress } from './data/car.js';
+import cars from './data/cars.json';
 import parts from './data/parts.json';
 import presets from './data/presets.json';
 import { SLOTS } from './kits/index.js';
@@ -8,11 +9,19 @@ import { createViewport } from './viewport/viewport.js';
 
 const $ = (id) => document.getElementById(id);
 const viewport = createViewport($('viewport'));
-const car = carFromAddress();
-const model = createCar(car);
-viewport.scene.add(model.root);
-viewport.setCar(car.dimensions.length, car.dimensions.width, car.shape.cabin.height);
-$('car-name').textContent = car.name;
+let car;
+let model;
+// Put a body on the floor. Only one exists at a time, so switching never piles up geometry.
+function placeCar(next) {
+  if (model) for (const part of installed()) stopInstall(part);
+  model?.dispose();
+  car = next;
+  model = createCar(car);
+  viewport.scene.add(model.root);
+  viewport.setCar(car.dimensions.length, car.dimensions.width, car.shape.cabin.height);
+}
+const installed = () => [...Object.values(model.mounted), ...Object.values(model.fitted)];
+placeCar(carFromAddress());
 
 // Display controls.
 const views = $('views');
@@ -34,7 +43,8 @@ wire.addEventListener('click', () => {
 });
 
 // Part library: family buttons, plus a small A/B choice for families with two versions.
-const catalog = parts.filter((p) => p.compatibility.includes(car.bodyType));
+const catalog = parts;
+const fits = (p) => p.compatibility.includes(car.bodyType);
 const extras = catalog.filter((p) => p.slot === 'accessory');
 const families = [...new Set(catalog.filter((p) => p.family).map((p) => p.family))];
 const partOf = (slot, kit) => catalog.find((p) => p.slot === slot && p.kit === kit);
@@ -48,7 +58,26 @@ const slots = $('slots');
 const variants = $('variants');
 const actions = $('actions');
 let activeSlot = SLOTS[0]; // a slot, or 'accessory'
-slots.querySelector('[data-slot=accessory]').hidden = !extras.length;
+
+// Body choice. Parts and accessories stay on when the new body takes them.
+const bodies = $('bodies');
+bodies.append(...cars.map((c) => button(c.name, {
+  key: `body-${c.bodyType}`, pressed: c === car, onClick: () => c !== car && chooseBody(c),
+})));
+function chooseBody(next) {
+  const wanted = [...model.wanted];
+  placeCar(next);
+  for (const slot of SLOTS) {
+    if (!fits(partOf(slot, selected[slot]))) selected[slot] = 'standard';
+    model.setPart(slot, selected[slot]);
+  }
+  for (const id of wanted) model.setAccessory(id, true);
+  if (wire.getAttribute('aria-pressed') === 'true') model.setMode('wire');
+  for (const b of bodies.children) b.setAttribute('aria-pressed', String(b.dataset.key === `body-${car.bodyType}`));
+  showView(views.querySelector('[aria-pressed=true]').dataset.view);
+  viewport.render();
+  renderLibrary();
+}
 
 function button(text, { pressed, key, label, onClick, disabled = false }) {
   const b = document.createElement('button');
@@ -85,14 +114,16 @@ function toggle(id, on) {
 const presetOf = (kit) => presets[kit] ?? [];
 const fullKit = (kit) => install(Object.fromEntries(SLOTS.map((slot) => [slot, kit])), presetOf(kit));
 const isFull = (kit) => SLOTS.every((slot) => selected[slot] === kit)
-  && extras.every(({ id }) => Boolean(model.fitted[id]) === presetOf(kit).includes(id));
+  && extras.every(({ id }) => model.wanted.has(id) === presetOf(kit).includes(id));
 // Accessories that are best seen from behind.
 const REAR = ['lip-spoiler', 'exhaust-tip', 'roof-fin'];
+
+const reasonFor = (p) => (fits(p) ? model.whyNot(p.id) : 'Tidak tersedia untuk bodi ini');
 
 function renderAccessories() {
   variants.replaceChildren(...extras.map((p) => {
     const on = Boolean(model.fitted[p.id]);
-    const why = on ? null : model.whyNot(p.id);
+    const why = on ? null : reasonFor(p);
     return button(p.name, {
       key: `accessory-${p.id}`, pressed: on, disabled: Boolean(why), label: `${p.name}: ${why ?? p.description}`,
       onClick: () => {
@@ -108,7 +139,9 @@ function renderAccessories() {
   }));
   const note = document.createElement('p');
   note.className = 'note';
-  note.textContent = extras.filter((p) => !model.fitted[p.id] && model.whyNot(p.id)).map((p) => `${p.name}: ${model.whyNot(p.id)}.`).join(' ');
+  // An accessory chosen earlier that has to wait says so.
+  note.textContent = extras.filter((p) => !model.fitted[p.id] && reasonFor(p))
+    .map((p) => `${p.name}: ${reasonFor(p)}${model.wanted.has(p.id) ? ', dipasang lagi kalau cocok' : ''}.`).join(' ');
   actions.replaceChildren(note, resetButton());
 }
 const resetButton = () => button('Reset ke standar', { key: 'reset', disabled: isFull('standard'), onClick: () => fullKit('standard') });
@@ -134,6 +167,7 @@ function renderKits(current) {
     const kit = family === current.family ? current.kit : lastKit[family];
     const p = partOf(activeSlot, kit);
     return button(p.name, {
+      disabled: !fits(p),
       key: `family-${family}`, pressed: family === current.family, label: `${title(p)}: ${p.description}`,
       onClick: () => install({ [activeSlot]: kit }),
     });

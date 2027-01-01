@@ -12,7 +12,7 @@ const ENDS = 0.025; // m, how far the splitter goes past the car
 // Soft body-coloured blade. `grow` lets it rise out of the bumper at the start.
 function blade(anchor, a0, a1, y, ends, sides, grow = 0, steps = 56) {
   const { chart } = anchor;
-  const top = y + 0.024;
+  const top = y + 0.024 * anchor.scale;
   return {
     top,
     mesh: mesh(sweep(chart, a0, a1, (a, t) => {
@@ -28,7 +28,7 @@ function blade(anchor, a0, a1, y, ends, sides, grow = 0, steps = 56) {
 function frontBumper(anchor) {
   const { chart, edgeEnd } = anchor;
   const P = bumperPoint(anchor);
-  const y = Math.max(anchor.bottom(0) - 0.022, anchor.lowest(ENDS));
+  const y = Math.max(anchor.bottom(0) - 0.022 * anchor.scale, anchor.lowest(ENDS));
   const splitter = blade(anchor, -edgeEnd, edgeEnd, y, ENDS, 0.012);
 
   // Low trapezoid mouth and two separate corner pockets, both leaning the same way.
@@ -40,7 +40,7 @@ function frontBumper(anchor) {
   const skin = panel(chart, anchor.outline(() => splitter.top), { holes: openings, out, grid: [0.06, 0.04], rim: RIM, holeRim: 0.046 });
   const height = (f) => (a) => lerp(anchor.bottom(a), anchor.seam(a), f);
   // Plain bar along the upper edge of each pocket.
-  const bars = [-1, 1].map((k) => bar(chart, P(k * 0.55, 0)[0], P(k * 0.852, 0)[0], height(0.6), 0.016, { out: -0.012, depth: 0.03, material: 'paint' }));
+  const bars = [-1, 1].map((k) => bar(chart, P(k * 0.55, 0)[0], P(k * 0.852, 0)[0], height(0.6), 0.016 * anchor.scale, { out: -0.012, depth: 0.03, material: 'paint' }));
   return withMounts(
     group('jalan-b-front', mesh(skin, 'paint'), splitter.mesh, openings.map((o) => grille(chart, o, 0.045, out)), bars),
     { canard: { from: 0.875 } },
@@ -48,8 +48,8 @@ function frontBumper(anchor) {
 }
 
 function sideSkirt(anchor) {
-  const { end } = anchor;
-  const low = Math.max(anchor.bottom(0) - 0.04, anchor.lowest());
+  const { end, scale: u } = anchor;
+  const low = Math.max(anchor.bottom(0) - 0.04 * u, anchor.lowest());
   return group('jalan-b-skirt', anchor.charts.map((chart) => {
     // One smooth wave: full at the seam, hollow in the middle, running out into the lip.
     const section = (x, t) => {
@@ -57,8 +57,8 @@ function sideSkirt(anchor) {
       const top = anchor.seam(x) - GAP;
       const y = lerp(anchor.bottom(x), low, k);
       const at = (h) => lerp(y, top, h);
-      const lip = lerp(0.006, chart.reach(x, y, 0.022), k);
-      return [[0, top], [0.012 * k, at(0.86)], [0.014 * k, at(0.74)], [0.004 * k, at(0.6)], [-0.01 * k, at(0.46)], [-0.012 * k, at(0.34)],
+      const lip = lerp(0.006, chart.reach(x, y, 0.022 * u), k);
+      return [[0, top], [0.012 * u * k, at(0.86)], [0.014 * u * k, at(0.74)], [0.004 * u * k, at(0.6)], [-0.01 * k, at(0.46)], [-0.012 * k, at(0.34)],
         [lerp(-0.012 * k, lip, 0.45), at(0.25)], [lip - 0.004, at(0.2)], [lip, at(0.12)], [lip - 0.003, y], [-RIM, y], [-RIM, top]];
     };
     return mesh(sweep(chart, -end, end, section, { steps: 36, ends: true }), 'paint');
@@ -70,7 +70,7 @@ function rearBumper(anchor) {
   const P = bumperPoint(anchor);
   const inner = P(0.52, 0)[0];
   const outer = P(0.64, 0)[0];
-  const y = Math.max(anchor.bottom(edgeEnd) - 0.02, anchor.lowest(0));
+  const y = Math.max(anchor.bottom(edgeEnd) - 0.02 * anchor.scale, anchor.lowest(0));
   const corners = [-1, 1].map((k) => blade(anchor, k * outer, k * edgeEnd, y, -0.02, 0.006, 0.4, 20));
   const notch = (a) => 1 - smoothstep(inner, outer, Math.abs(a));
   const edge = (a) => lerp(corners[0].top, lerp(anchor.bottom(a), anchor.seam(a), 0.33), notch(a));
@@ -95,7 +95,7 @@ function rearBumper(anchor) {
     holes: slits.map(flat), out: (a, v) => out(a, v + shift(a)), grid: [0.05, 0.022], holeRim: 0.026, rim: (a, v) => (Math.abs(a) < outer && v + shift(a) < edge(a) + 0.01 ? 0.05 : RIM),
   });
   const tray = [0.05, 0.008];
-  const fins = [-0.22, 0, 0.22].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.024, 0.02));
+  const fins = [-0.22, 0, 0.22].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.024 * anchor.scale, 0.02 * anchor.scale));
   return withMounts(
     group('jalan-b-rear', mesh(skin, 'paint'), slits.map((o) => grille(chart, o, 0.025, out)), corners.map((c) => c.mesh), undertray(anchor, outer, edge, ...tray), fins),
     { exhaust: { z: 0.41, f: 0.17, out: 0.03 } },

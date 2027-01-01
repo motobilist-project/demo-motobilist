@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { sweep } from '../geometry/panel.js';
 import { RIM } from '../kits/anchors.js';
 import { mesh } from '../viewport/materials.js';
@@ -30,8 +31,23 @@ function archChart(surface, cx, cy, side) {
   };
 }
 
-// where = 'body' or a slot name.
-export function archTrim(surface, anchors, car, where) {
+// Lowest point of a part next to one arch edge, so the overfender ends level with it.
+function lowAt(part, x, reach, fallback) {
+  let low = Infinity;
+  const v = new THREE.Vector3();
+  part.updateMatrixWorld(true);
+  part.traverse((o) => {
+    const p = o.isMesh && o.geometry.attributes.position;
+    for (let i = 0; p && i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      if (Math.abs(v.x - x) < reach) low = Math.min(low, v.y);
+    }
+  });
+  return Math.min(low, fallback);
+}
+
+// where = 'body' or a slot name; `part` = the bumper or skirt now in that slot.
+export function archTrim(surface, anchors, car, where, part) {
   const { width, thickness } = car.overfender;
   const cy = car.dimensions.wheelRadius;
   const { front_bumper: fb, side_skirt: sk, rear_bumper: rb } = anchors;
@@ -44,10 +60,11 @@ export function archTrim(surface, anchors, car, where) {
       // Bumper on the outer leg, skirt on the inner one.
       const seamB = bumper.seam(bumper.seamEnd);
       const seamS = sk.seam(end * sk.end);
+      const low = (leg) => (part ? lowAt(part, end * surface.axle + leg * surface.archR, 0.012, surface.base) : surface.base);
       const spans = {
         body: [chart.pos(seamB, end), chart.pos(seamS, -end)],
-        [bumper.slot]: [chart.pos(surface.base, end), chart.pos(seamB, end)],
-        side_skirt: [chart.pos(surface.base, -end), chart.pos(seamS, -end)],
+        [bumper.slot]: [chart.pos(low(end), end), chart.pos(seamB, end)],
+        side_skirt: [chart.pos(low(-end), -end), chart.pos(seamS, -end)],
       };
       if (!spans[where]) continue;
       const [a, b] = spans[where].sort((p, q) => p - q);

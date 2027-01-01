@@ -20,10 +20,11 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
     npm run shots -- bodi   # hanya part Standar di ketiga bodi
 
-Bodi lain: tambahkan `?mobil=hatchback` atau `?mobil=suv` di alamat. Untuk sementara kedua bodi
-ini baru punya part Standar.
+Pilih bodi lewat tombol Coupe, Hatchback, SUV di atas, atau langsung lewat alamat: `?mobil=hatchback`
+atau `?mobil=suv`. Kit dan aksesori tetap terpasang saat bodi diganti. Aksesori yang belum cocok
+diingat, lalu dipasang lagi begitu bodi atau bumpernya cocok.
 
-Uji tanpa label: buka alamat yang sama dengan `?uji=1`. Paling banyak lima varian per bagian, urutan
+Uji tanpa label: buka alamat yang sama dengan `?uji=1` (bodi lain: `?uji=1&mobil=suv`). Paling banyak lima varian per bagian, urutan
 diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false` di `src/data/parts.json`. Ada mode siluet, dan jawabannya di tombol paling bawah.
 
 ## Struktur
@@ -34,7 +35,9 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/data/limits.json`: nilai cadangan kalau sebuah mobil tidak punya batas sendiri, dan batas
   jumlah segitiga.
 - `src/body/surface.js`: fungsi permukaan bodi. Bodi dan semua kit memakai fungsi yang sama.
-- `src/body/body.js`: bagian tetap (bodi, lampu, kabin, spion, roda).
+- `src/body/body.js`: bagian tetap (bodi, lampu, kabin, spion, roda). `lamps.js`: gaya lampu.
+  `overfender.js`: overfender pabrikan SUV. Ujung bawahnya ikut bumper dan skirt yang terpasang,
+  dan anchor menjaga kit tetap di bawahnya.
 - `src/kits/anchors.js`: anchor per slot, lebar dan tingginya dihitung dari permukaan bodi.
 - `src/data/parts.json`: katalog part (slot, nama, keluarga, versi A/B, id kit, kompatibilitas, harga).
 - `src/data/presets.json`: aksesori yang ikut terpasang lewat tombol Full kit.
@@ -42,6 +45,7 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `referensi/`: gambar arah desain.
 - `src/kits/standard.js`, `jalan.js`, `jalan-b.js`, `lintasan.js`, `lintasan-b.js`, `bilah.js`, `warisan.js`: desain tiap keluarga kit, satu fungsi
   `generator(anchor) => THREE.Group` per slot. Tidak ada angka khusus per mobil.
+  Ukuran dalam meter dikali `anchor.scale`, supaya proporsinya ikut tinggi bumper atau skirt mobil.
 - `src/kits/tools.js`: alat gambar bersama (bukaan, sirip, batang, knalpot).
 - `src/app.js`: konfigurator dan panel library. `src/uji.js`: halaman uji tanpa label.
 - `src/viewport/install.js`: animasi part baru masuk dari arah pemasangannya.

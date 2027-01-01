@@ -1,7 +1,7 @@
 [
   {
     "id": "coupe-01",
-    "name": "Coupe generik",
+    "name": "Coupe",
     "bodyType": "coupe",
     "status": "ASUMSI",
     "dimensions": {"length": 4.4, "width": 1.8, "wheelbase": 2.62, "wheelRadius": 0.34, "wheelWidth": 0.24, "rideHeight": 0.19},
@@ -28,7 +28,7 @@
   },
   {
     "id": "hatchback-01",
-    "name": "Hatchback generik",
+    "name": "Hatchback",
     "bodyType": "hatchback",
     "status": "ASUMSI",
     "dimensions": {"length": 4.05, "width": 1.77, "wheelbase": 2.58, "wheelRadius": 0.32, "wheelWidth": 0.22, "rideHeight": 0.18},
@@ -59,7 +59,7 @@
   },
   {
     "id": "suv-01",
-    "name": "SUV generik",
+    "name": "SUV",
     "bodyType": "suv",
     "status": "ASUMSI",
     "dimensions": {"length": 4.45, "width": 1.86, "wheelbase": 2.7, "wheelRadius": 0.365, "wheelWidth": 0.24, "rideHeight": 0.235},

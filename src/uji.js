@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import cars from './data/cars.json';
+import { carFromAddress } from './data/car.js';
 import parts from './data/parts.json';
 import { SLOTS } from './kits/index.js';
 import { createCar } from './viewport/car.js';
 
-// Unlabelled comparison page (?uji=1). Every variant of a slot is drawn with the same camera,
+// Unlabelled comparison page (?uji=1, body with &mobil=suv). Every variant of a slot is drawn with the same camera,
 // in random order, marked only with a letter. Names stay out of the page until asked for.
 
 const SIZE = [880, 620];
@@ -17,7 +17,10 @@ const CAMERAS = {
 };
 const MODES = { solid: '#393939', silhouette: '#dcdcdc' };
 
-const car = cars[0];
+const car = carFromAddress();
+// The cameras were set on a 4.40 x 1.29 m car. Other bodies shift and widen the view.
+const longer = car.dimensions.length / 2 - 2.2;
+const taller = car.shape.cabin.height - 1.29;
 const MAX = 5; // more than this and nobody can keep them apart
 const catalog = parts.filter((p) => p.uji && p.compatibility.includes(car.bodyType));
 
@@ -52,8 +55,8 @@ async function draw(mode) {
   for (const { slot, items } of rows) {
     const [dir, look, half] = CAMERAS[slot];
     const camera = new THREE.PerspectiveCamera(26, SIZE[0] / SIZE[1], 0.1, 100);
-    const target = new THREE.Vector3(...look);
-    const dist = half / (Math.tan(THREE.MathUtils.degToRad(13)) * camera.aspect);
+    const target = new THREE.Vector3(look[0] + Math.sign(look[0]) * longer, look[1] + taller / 3, look[2]);
+    const dist = (half + taller / 2) / (Math.tan(THREE.MathUtils.degToRad(13)) * camera.aspect);
     camera.position.set(...dir).normalize().multiplyScalar(dist).add(target);
     camera.lookAt(target);
     for (const s of SLOTS) model.setPart(s, 'standard');
@@ -119,7 +122,7 @@ async function show() {
 
 document.title = 'Uji tanpa label';
 document.getElementById('app').replaceWith(el('div', { id: 'uji' },
-  el('header', {}, el('strong', { textContent: 'Uji tanpa label' }), toggle),
+  el('header', {}, el('strong', { textContent: `Uji tanpa label: ${car.name}` }), toggle),
   el('p', { className: 'hint', textContent: 'Geser ke samping untuk melihat semua varian. Ketuk gambar untuk memperbesar.' }),
   ...list,
   el('footer', {}, reveal, el('small', { textContent: 'Prototype. Gambar konsep. Legalitas pemasangan belum diverifikasi.' })),

@@ -8,8 +8,8 @@ import { bar, bumperPoint, fin, group, mirrored, recess, rounded, symmetric, tra
 
 // Thin painted lip with a dark groove above it. Returns meshes and the height of its top.
 function lip(anchor, a0, a1, y, ends, sides, fade = 0) {
-  const { chart } = anchor;
-  const top = y + 0.022;
+  const { chart, scale: u } = anchor;
+  const top = y + 0.022 * u;
   const blade = sweep(chart, a0, a1, (a, t) => {
     // `fade` lets the lip grow out of the bumper instead of starting with a blunt end.
     const k = fade ? smoothstep(0, fade, t) : 1;
@@ -18,14 +18,14 @@ function lip(anchor, a0, a1, y, ends, sides, fade = 0) {
     const at = (h) => lerp(low, top, h);
     return [[-RIM, low], [out - 0.004, low], [out, at(0.18)], [out - 0.002, at(0.45)], [0.004, top], [-RIM, top]];
   }, { steps: 56 });
-  const groove = sweep(chart, a0, a1, [[-RIM, top - 0.004], [-0.012, top - 0.004], [-0.012, top + 0.016], [-RIM, top + 0.016]], { steps: 40 });
-  return { meshes: [mesh(blade, 'paint'), mesh(groove, 'trim')], top: top + 0.01 };
+  const groove = sweep(chart, a0, a1, [[-RIM, top - 0.004], [-0.012, top - 0.004], [-0.012, top + 0.016 * u], [-RIM, top + 0.016 * u]], { steps: 40 });
+  return { meshes: [mesh(blade, 'paint'), mesh(groove, 'trim')], top: top + 0.01 * u };
 }
 
 function frontBumper(anchor) {
   const { chart, edgeEnd } = anchor;
   const P = bumperPoint(anchor);
-  const y = Math.max(anchor.bottom(0) - 0.024, anchor.lowest(0));
+  const y = Math.max(anchor.bottom(0) - 0.024 * anchor.scale, anchor.lowest(0));
   const edge = lip(anchor, -edgeEnd, edgeEnd, y, -0.008, -0.008);
 
   const grille = rounded(symmetric([P(0.47, 0.42), P(0.54, 0.19)]), 0.026);
@@ -33,27 +33,27 @@ function frontBumper(anchor) {
   const openings = [grille, intake, mirrored(intake)];
   const skin = panel(chart, anchor.outline(() => edge.top), { holes: openings, grid: [0.06, 0.04], rim: RIM, holeRim: 0.02 });
   const w = P(0.51, 0.3)[0];
-  const blade = bar(chart, -w, w, (a) => lerp(anchor.bottom(a), anchor.seam(a), 0.305), 0.012, { out: -0.012, depth: 0.03, material: 'paint' });
+  const blade = bar(chart, -w, w, (a) => lerp(anchor.bottom(a), anchor.seam(a), 0.305), 0.012 * anchor.scale, { out: -0.012, depth: 0.03, material: 'paint' });
   return group('jalan-front', mesh(skin, 'paint'), edge.meshes, openings.map((o) => recess(chart, o, 0.08)), blade);
 }
 
 function sideSkirt(anchor) {
-  const { end } = anchor;
+  const { end, scale: u } = anchor;
   return group('jalan-skirt', anchor.charts.map((chart) => {
     // One crease rising towards the rear, then a soft hollow down to a small outward edge.
     const section = (x, t) => {
-      const k = smoothstep(0, 0.12, Math.min(t, 1 - t));
+      const k = u * smoothstep(0, 0.12, Math.min(t, 1 - t));
       const top = anchor.seam(x) - GAP;
       const low = Math.max(anchor.bottom(x) - 0.04 * k, anchor.lowest());
       const crease = lerp(low, top, lerp(0.78, 0.58, t));
       const mid = lerp(low, crease, 0.45);
-      return [[0, top], [0.016 * k, crease + 0.005], [0.018 * k, crease], [0.005 * k, crease - 0.016],
-        [0.002 * k, mid], [0.012 * k, lerp(low, mid, 0.5)], [0.034 * k, low + 0.014], [0.034 * k, low], [-RIM, low], [-RIM, top]];
+      return [[0, top], [0.016 * k, crease + 0.005], [0.018 * k, crease], [0.005 * k, crease - 0.016 * u],
+        [0.002 * k, mid], [0.012 * k, lerp(low, mid, 0.5)], [0.034 * k, low + 0.014 * u], [0.034 * k, low], [-RIM, low], [-RIM, top]];
     };
     // The shadow under the crease, as a dark line, is what makes the skirt readable from afar.
     const shadow = (x, t) => {
       const [, , [o0, y0], [o1, y1]] = section(x, t);
-      return [[o0 + 0.001, y0 - 0.001], [o1 + 0.002, y1 + 0.001], [o1 + 0.002, y1 - 0.006], [-0.01, y1 - 0.006], [-0.01, y0 - 0.001]];
+      return [[o0 + 0.001, y0 - 0.001], [o1 + 0.002, y1 + 0.001], [o1 + 0.002, y1 - 0.006 * u], [-0.01, y1 - 0.006 * u], [-0.01, y0 - 0.001]];
     };
     return [
       mesh(sweep(chart, -end, end, section, { steps: 36, ends: true }), 'paint'),
@@ -63,11 +63,11 @@ function sideSkirt(anchor) {
 }
 
 function rearBumper(anchor) {
-  const { chart, edgeEnd } = anchor;
+  const { chart, edgeEnd, scale: u } = anchor;
   const P = bumperPoint(anchor);
   const inner = P(0.44, 0)[0];
   const outer = P(0.56, 0)[0];
-  const y = Math.max(anchor.bottom(edgeEnd) - 0.02, anchor.lowest(0));
+  const y = Math.max(anchor.bottom(edgeEnd) - 0.02 * u, anchor.lowest(0));
   const corners = [-1, 1].map((k) => lip(anchor, k * outer, k * edgeEnd, y, -0.03, -0.01, 0.45));
   const notch = (a) => 1 - smoothstep(inner, outer, Math.abs(a));
   const edge = (a) => lerp(corners[0].top, lerp(anchor.bottom(a), anchor.seam(a), 0.3), notch(a));
@@ -78,7 +78,7 @@ function rearBumper(anchor) {
     holes: outlets, holeRim: 0.02, grid: [0.06, 0.04], rim: (a, v) => (Math.abs(a) < outer && v < edge(a) + 0.01 ? 0.06 : RIM),
   });
   const tray = [0.04, 0.012];
-  const fins = [-0.27, 0, 0.27].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.03, 0.022));
+  const fins = [-0.27, 0, 0.27].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.03 * u, 0.022 * u));
   return withMounts(group('jalan-rear', mesh(skin, 'paint'), outlets.map((o) => recess(chart, o, 0.07)), corners.map((c) => c.meshes), undertray(anchor, outer, edge, ...tray), fins), { exhaust: { z: 0.365, f: 0.16, out: 0.03 } });
 }
 

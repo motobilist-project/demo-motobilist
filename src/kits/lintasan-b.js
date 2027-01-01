@@ -10,7 +10,7 @@ import { bar, bumperPoint, facing, fin, grille, group, mirrored, recess, symmetr
 // Flat dark plate along a bumper edge. `fence(t)` = height of its upright outer wall.
 function plate(anchor, a0, a1, y, ends, sides, fence, steps) {
   const { chart } = anchor;
-  const top = y + 0.014;
+  const top = y + 0.014 * anchor.scale;
   const section = (a, t) => {
     const out = chart.reach(a, y, ends, sides);
     const h = fence(t);
@@ -28,24 +28,24 @@ const blade = (anchor, [z0, y0], [z1, y1], w0, w1, out) =>
   mesh(panel(anchor.chart, facing(anchor, [[z0, y0 - w0], [z1, y1 - w1], [z1, y1 + w1], [z0, y0 + w0]]), { out, rim: 0.03, grid: [0.07, 0.05] }), 'paint');
 
 function frontBumper(anchor) {
-  const { chart, edgeEnd, limits } = anchor;
+  const { chart, edgeEnd, freeEnd, limits, scale: u } = anchor;
   const hw = anchor.width / 2;
   const base = anchor.bottom(0);
   const seam = anchor.seam(0);
   const Y = (f) => lerp(base, seam, f);
   const ends = limits.maxExtraFront - 0.003;
-  const sides = Math.min(0.022, limits.maxExtraSide - 0.004);
-  const y = Math.max(base - 0.03, anchor.lowest(ends));
-  const end = fenceAt(0.075, 0.93, 0.965);
-  const splitter = plate(anchor, -edgeEnd, edgeEnd, y, ends, sides, (t) => end(Math.max(t, 1 - t)), 88);
+  const sides = Math.min(0.022 * u, limits.maxExtraSide - 0.004);
+  const y = Math.max(base - 0.03 * u, anchor.lowest(ends));
+  const end = fenceAt(0.075 * u, 0.93, 0.965);
+  const splitter = plate(anchor, -edgeEnd, edgeEnd, y, ends, sides, (t) => end(0.5 + (Math.abs(t - 0.5) * edgeEnd) / freeEnd), 88);
 
   const half = [[0.34, 0.86], [0.46, 0.68], [0.79, 0.8], [0.86, 0.46], [0.77, 0.1]].map(([z, f]) => [z * hw, Y(f)]);
   const mouth = facing(anchor, symmetric(half));
   const skin = panel(chart, anchor.outline(() => splitter.top - 0.002), { holes: [mouth], grid: [0.06, 0.04], rim: RIM, holeRim: 0.051 });
   const at = (k, z, f) => [k * z * hw, Y(f)];
   const blades = [-1, 1].flatMap((k) => [
-    blade(anchor, at(k, 0.855, 0.63), at(k, 0.36, 0.04), 0.014, 0.036, -0.002),
-    blade(anchor, at(k, 0.43, 0.76), at(k, 0.84, 0.17), 0.026, 0.014, -0.02),
+    blade(anchor, at(k, 0.855, 0.63), at(k, 0.36, 0.04), 0.014 * u, 0.036 * u, -0.002),
+    blade(anchor, at(k, 0.43, 0.76), at(k, 0.84, 0.17), 0.026 * u, 0.014 * u, -0.02),
   ]);
   return withMounts(
     group('lintasan-b-front', mesh(skin, 'paint'), grille(chart, mouth, 0.05), blades, splitter.mesh),
@@ -54,40 +54,44 @@ function frontBumper(anchor) {
 }
 
 function sideSkirt(anchor) {
-  const { end, limits } = anchor;
-  const sides = Math.min(0.026, limits.maxExtraSide - 0.004);
-  const y = Math.max(anchor.bottom(0) - 0.045, anchor.lowest());
-  const top = y + 0.014;
+  const { end, freeEnd, limits, scale: u } = anchor;
+  const sides = Math.min(0.026 * u, limits.maxExtraSide - 0.004);
+  const y = Math.max(anchor.bottom(0) - 0.045 * u, anchor.lowest());
+  const top = y + 0.014 * u;
+  const H = 0.085 * u;
   return group('lintasan-b-skirt', anchor.charts.flatMap((chart) => {
     // The painted edge climbs in one straight line to the front; the dark wedge below it widens.
-    const knee = -end + 0.3;
+    const knee = -freeEnd + 0.3;
     const mid = (x) => lerp(top, anchor.seam(x), lerp(0.1, 0.62, clamp((x - knee) / (end - knee), 0, 1)));
     const wall = sweep(chart, -end, end, (x) => {
       const seam = anchor.seam(x) - GAP;
-      return [[0, seam], [0.014, mid(x) + 0.014], [0.006, mid(x)], [-0.035, mid(x)], [-RIM, seam]];
+      return [[0, seam], [0.014 * u * anchor.calm(x, mid(x)), mid(x) + 0.014 * u], [0.006, mid(x)], [-0.035, mid(x)], [-RIM, seam]];
     }, { steps: 24 });
     const wedge = sweep(chart, -end, end, (x) => [[-0.014, mid(x) + 0.002], [-0.01, top - 0.002], [-0.045, top - 0.002], [-0.04, mid(x) + 0.002]], { steps: 24 });
     // Dark plate whose rear end folds up in front of the wheel.
-    const fence = (x) => 0.085 * clamp((knee - x) / 0.1, 0, 1);
+    const fence = (x) => H * clamp((knee - x) / 0.1, 0, 1);
     const blade = sweep(chart, -end, end, (x, t) => {
       const out = lerp(chart.reach(x, y, sides), 0.014, smoothstep(0.6, 1, t));
       const h = fence(x);
-      const w = lerp(out, chart.reach(x, top + h, sides) - 0.003, h / 0.085);
-      return [[-0.05, y], [out - 0.004, y], [out, y + 0.005], [w, top + h], [w - 0.014, top + h], [lerp(out - 0.014, -0.012, h / 0.085), top + h * 0.9], [-0.05, top]];
+      const w = lerp(out, chart.reach(x, top + h, sides) - 0.003, h / H);
+      return [[-0.05, y], [out - 0.004, y], [out, y + 0.005], [w, top + h], [w - 0.014, top + h], [lerp(out - 0.014, -0.012, h / H), top + h * 0.9], [-0.05, top]];
     }, { steps: 64 });
     return [mesh(wall, 'paint'), mesh(wedge, 'trim'), mesh(blade, 'trim')];
   }));
 }
 
 function rearBumper(anchor) {
-  const { chart, edgeEnd, limits } = anchor;
+  const { chart, edgeEnd, freeEnd, limits, scale: u } = anchor;
   const P = bumperPoint(anchor);
   const inner = P(0.55, 0)[0];
   const outer = P(0.64, 0)[0];
   const notch = (a) => clamp((outer - Math.abs(a)) / (outer - inner), 0, 1);
-  const y = Math.max(anchor.bottom(edgeEnd) - 0.03, anchor.lowest(0));
-  const sides = Math.min(0.02, limits.maxExtraSide - 0.004);
-  const corners = [-1, 1].map((k) => plate(anchor, k * (outer - 0.02), k * edgeEnd, y, -0.005, sides, fenceAt(0.07, 0.72, 0.84), 32));
+  const y = Math.max(anchor.bottom(edgeEnd) - 0.03 * u, anchor.lowest(0));
+  const sides = Math.min(0.02 * u, limits.maxExtraSide - 0.004);
+  const start = outer - 0.02;
+  const end = fenceAt(0.07 * u, 0.72, 0.84);
+  const fence = (t) => end((t * (edgeEnd - start)) / (freeEnd - start));
+  const corners = [-1, 1].map((k) => plate(anchor, k * start, k * edgeEnd, y, -0.005, sides, fence, 32));
   const edge = (a) => lerp(corners[0].top - 0.002, lerp(anchor.bottom(a), anchor.seam(a), 0.36), notch(a));
 
   const slot = symmetric([P(0.5, 0.6), P(0.46, 0.43)]);
@@ -99,7 +103,7 @@ function rearBumper(anchor) {
   const height = (f) => (a) => lerp(anchor.bottom(a), anchor.seam(a), f);
   // Slats run past both sides of the vent, behind the painted skin.
   const slats = [-1, 1].flatMap((k) => [0.33, 0.44, 0.55].map((f) => bar(chart, P(k * (lerp(0.855, 0.72, clamp((f - 0.2) / 0.36, 0, 1)) - 0.012), f)[0], P(k * 0.908, f)[0],
-    height(f), 0.012, { out: -0.008, depth: 0.02, material: 'paint', n: 4 })));
+    height(f), 0.012 * u, { out: -0.008, depth: 0.02, material: 'paint', n: 4 })));
 
   // Sharp shelf: flat on top, undercut below, pointed at both ends.
   const tip = P(0.8, 0)[0];
@@ -108,11 +112,11 @@ function rearBumper(anchor) {
     const k = Math.min(1, (1 - t) / 0.3);
     const v = height(lerp(0.76, 0.66, t))(a);
     const d = lerp(0.002, Math.min(0.04, chart.reach(a, v, limits.maxExtraRear - 0.012, limits.maxExtraSide - 0.01)), k);
-    return [[-0.012, v + lerp(0.006, 0.05, k)], [d, v], [d - 0.003 * k, v - 0.01 * k - 0.001], [-0.012, v - lerp(0.006, 0.034, k)]];
+    return [[-0.012, v + lerp(0.006, 0.05 * u, k)], [d, v], [d - 0.003 * k, v - 0.01 * k - 0.001], [-0.012, v - lerp(0.006, 0.034 * u, k)]];
   }, { steps: 60 });
 
   const tray = [0.06, 0.02];
-  const fins = [-0.32, -0.16, 0, 0.16, 0.32].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.055, 0.014));
+  const fins = [-0.32, -0.16, 0, 0.16, 0.32].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.055 * u, 0.014 * u));
   return withMounts(
     group('lintasan-b-rear', mesh(skin, 'paint'), mesh(shelf, 'paint'), grille(chart, slot, 0.019), vents.map((v) => recess(chart, v, 0.05)), slats,
       corners.map((c) => c.mesh), undertray(anchor, outer, edge, ...tray), fins),

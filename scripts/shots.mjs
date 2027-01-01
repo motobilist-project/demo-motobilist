@@ -1,5 +1,5 @@
 // Screenshots of the production build for every kit. Usage: npm run shots [-- bodi]
-// "bodi" only takes the standard parts on every car body.
+// "bodi" only takes the standard parts on every car body. Sheets per body: kit-semua-<body>.png.
 // Uses the installed Chrome, so no browser download is needed.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,6 +26,8 @@ const ANGLES = {
   belakang: ['rear_bumper', 'rear'],
 };
 
+const SHEET = ['3d-depan', 'samping', '3d-belakang'];
+
 async function open(width, height, scale, address = url) {
   // Reduced motion skips the animations, so every shot shows the final state.
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
@@ -35,8 +37,12 @@ async function open(width, height, scale, address = url) {
   return page;
 }
 
+// Wait until the frame asked for by the last click is on screen.
+const drawn = (page) => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+
 async function capture(device, width, height, scale, kit, body = bodies[0]) {
-  const page = await open(width, height, scale, `${url}?mobil=${body}`);
+  const page = await open(width, height, scale, url);
+  if (body !== bodies[0]) await page.click(`[data-key=body-${body}]`);
   const file = `${device}-${body === bodies[0] ? '' : `${body}-`}${kit}`;
   // The reset button is disabled on a fresh page, which already shows the standard parts.
   const { family, variant } = kits.find((p) => p.kit === kit);
@@ -45,14 +51,13 @@ async function capture(device, width, height, scale, kit, body = bodies[0]) {
     if (variant) await page.click(`[data-key=version-${variant}]`);
     await page.click('[data-key=full]');
   }
-  for (const [name, [slot, view]] of Object.entries(ANGLES)) {
+  for (const [name, [slot, view]] of Object.entries(ANGLES).filter(([n]) => body === bodies[0] || SHEET.includes(n))) {
     await page.click(`[data-slot=${slot}]`);
     await page.click(`[data-view=${view}]`);
-    await page.waitForTimeout(200);
+    await drawn(page);
     await page.screenshot({ path: `shots/${file}-${name}.png` });
   }
   const accessoryTab = async () => {
-    if (await page.isHidden('[data-slot=accessory]')) return null;
     await page.click('[data-slot=accessory]');
     await page.screenshot({ path: `shots/${file}-aksesori.png` });
     return page.evaluate(() => Math.round((document.querySelector('#viewport').offsetHeight / innerHeight) * 100));
@@ -62,7 +67,8 @@ async function capture(device, width, height, scale, kit, body = bodies[0]) {
     height: document.querySelector('#viewport').offsetHeight,
     width: innerWidth,
     viewport: Math.round((document.querySelector('#viewport').offsetHeight / innerHeight) * 100),
-    button: Math.min(...[...document.querySelectorAll('button:not([hidden])')].map((b) => b.offsetHeight)),
+    button: Math.min(...[...document.querySelectorAll('button')].map((b) => b.offsetHeight)),
+    wide: document.documentElement.scrollWidth - innerWidth,
     rows: new Set([...document.querySelectorAll('#display button')].map((b) => Math.round(b.getBoundingClientRect().top))).size,
     overflow: [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
   }));
@@ -72,8 +78,8 @@ async function capture(device, width, height, scale, kit, body = bodies[0]) {
 }
 
 // The unlabelled test page: as seen on a phone, and wide enough to show all variants at once.
-async function captureTest(file, width, height, scale) {
-  const page = await open(width, height, scale, `${url}?uji=1`);
+async function captureTest(file, width, height, scale, body = bodies[0]) {
+  const page = await open(width, height, scale, `${url}?uji=1&mobil=${body}`);
   await page.waitForSelector('[data-ready=solid]');
   await page.screenshot({ path: `shots/${file}.png` });
   await page.click('header button');
@@ -131,7 +137,7 @@ const DEVICES = { hp: [390, 844, 2], desktop: [1280, 800, 1] };
 // Small phones are the tight case for the 55% rule.
 const small = [[360, 640], [375, 667]];
 const jobs = [
-  ...bodies.slice(1).flatMap((body) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, 'standard', body])),
+  ...bodies.slice(1).flatMap((body) => Object.entries(DEVICES).flatMap(([name, size]) => (onlyBodies || name === 'hp' ? ['standard'] : ids).map((id) => [name, ...size, id, body]))),
   ...(onlyBodies ? ['standard'] : ids).flatMap((id) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, id])),
   // Bilah shows the A/B buttons, which makes it the fullest panel.
   ...(onlyBodies ? [] : small).map(([w, h]) => [`kecil-${w}`, w, h, 1, 'bilah-a']),
@@ -142,22 +148,24 @@ const queue = [
   ...jobs.map((job, i) => async () => { sizes[i] = await capture(...job); }),
   ...(onlyBodies ? [] : [...Object.entries(REFERENCES).flatMap(([kit, name]) => fs.readdirSync('referensi').filter((f) => name.test(f)).map((f) => () => captureReference(kit, f))),
   () => captureTest('uji-hp', 390, 844, 2),
-  () => captureTest('uji-semua', 1400, 940, 1)]),
+  () => captureTest('uji-semua', 1400, 940, 1),
+    ...bodies.slice(1).map((b) => () => captureTest(`uji-${b}`, 1400, 940, 1, b))]),
 ];
 await Promise.all(Array.from({ length: Math.max(2, Math.floor(os.cpus().length / 2)) }, async () => {
   while (queue.length) await queue.shift()();
 }));
 jobs.forEach(([name, w, h, , kit, body], i) => {
   const s = sizes[i];
-  if (kit === 'bilah-a' || body) console.log(`${name} ${body ?? bodies[0]} ${w}x${h}: viewport ${s.viewport}% (accessory tab: ${s.accessory ? `${s.accessory}%` : 'hidden'}), smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
+  if (kit === 'bilah-a' || name === 'hp' && body) console.log(`${name} ${body ?? bodies[0]} ${w}x${h}: viewport ${s.viewport}% (accessory tab: ${s.accessory}%), smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}${s.wide > 0 ? `, page ${s.wide}px too wide` : ''}`);
 });
 const sizeOf = (name) => sizes[jobs.findIndex((j) => j[0] === name)];
 
 const main = ['3d-depan', '3d-samping', '3d-belakang'];
 const rows = bodies.map((b, i) => (i ? `${b}-standard` : 'standard'));
 await Promise.all([
-  sheet('bodi-hp.png', 'hp', rows, ['3d-depan', 'samping', '3d-belakang'], 1170, sizeOf('hp')),
-  sheet('bodi-desktop.png', 'desktop', rows, ['3d-depan', 'samping', '3d-belakang'], 2400, sizeOf('desktop')),
+  sheet('bodi-hp.png', 'hp', rows, SHEET, 1170, sizeOf('hp')),
+  sheet('bodi-desktop.png', 'desktop', rows, SHEET, 2400, sizeOf('desktop')),
+  ...(onlyBodies ? [] : bodies.map((b, i) => sheet(`kit-semua-${b}.png`, 'desktop', ids.map((id) => (i ? `${b}-${id}` : id)), SHEET, 2100, sizeOf('desktop')))),
   ...(onlyBodies ? [] : [sheet('banding-hp.png', 'hp', ids, main, 1170, sizeOf('hp')),
   sheet('banding-desktop.png', 'desktop', ids, main, 1920, sizeOf('desktop')),
   ...ids.map((id) => sheet(`kit-${id}.png`, 'desktop', [id], main, 2400, sizeOf('desktop')))]),

@@ -27,25 +27,32 @@ export function createCar(data) {
 
   const mounted = {};
   const fitted = {}; // accessory id -> group
-  const ctx = { surface, anchors, limits, mounted };
+  const wanted = new Set(); // chosen accessories, also the ones that do not fit right now
+  const ctx = { surface, anchors, limits, mounted, trim: car.overfender?.width ?? 0 };
   let mode = 'solid';
   const remove = (part) => {
     root.remove(part);
     disposeGeometry(part);
   };
+  const drop = (id) => {
+    remove(fitted[id]);
+    delete fitted[id];
+  };
   const api = {
-    root, surface, anchors, limits, mounted, fitted,
+    root, surface, anchors, limits, mounted, fitted, wanted,
     // Why an accessory cannot be fitted right now, or null when it can.
     whyNot: (id) => accessories[id].reason(ctx),
-    // Returns the new group, or null when nothing was added.
+    // Returns the new group, or null when nothing was added. An accessory that does not fit is
+    // remembered and comes back with the first bumper that takes it.
     setAccessory(id, on) {
-      if (fitted[id]) {
-        if (on) return null;
-        remove(fitted[id]);
-        delete fitted[id];
+      if (on) wanted.add(id);
+      else wanted.delete(id);
+      if (on === Boolean(fitted[id])) return null;
+      if (!on) {
+        drop(id);
         return null;
       }
-      if (!on || api.whyNot(id)) return null;
+      if (api.whyNot(id)) return null;
       const next = accessories[id].build(ctx);
       next.userData = { accessory: id, slot: accessories[id].slot, from: accessories[id].from };
       applyShading(next, mode);
@@ -57,16 +64,16 @@ export function createCar(data) {
     setPart(slot, kit) {
       if (mounted[slot]?.userData.kit === kit) return null;
       const next = kits[kit][slot](anchors[slot]);
-      if (car.overfender) next.add(...archTrim(surface, anchors, car, slot));
+      if (car.overfender) next.add(...archTrim(surface, anchors, car, slot, next));
       const old = mounted[slot];
       if (old) remove(old);
       Object.assign(next.userData, { slot, kit });
       applyShading(next, mode);
       mounted[slot] = next;
       root.add(next);
-      // Accessories on this bumper are fitted again, or dropped when they no longer fit.
-      for (const id of Object.keys(fitted).filter((k) => accessories[k].slot === slot)) {
-        api.setAccessory(id, false);
+      // Accessories on this bumper are fitted again, or wait when they do not fit.
+      for (const id of [...wanted].filter((k) => accessories[k].slot === slot)) {
+        if (fitted[id]) drop(id);
         api.setAccessory(id, true);
       }
       return next;

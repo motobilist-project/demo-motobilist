@@ -11,6 +11,34 @@ import { rampHeight } from './limits.js';
 export const GAP = 0.003; // half of a shut line
 export const RIM = 0.03; // depth of folded panel edges
 
+// Slot heights the kits were drawn on. `scale` tells a kit how much taller or lower this car's
+// slot is, so lips, fins and ducts keep their proportions on every body.
+const DRAWN = { front_bumper: 0.365, side_skirt: 0.12, rear_bumper: 0.41 };
+const scaleOf = (slot, height) => Math.round((height / DRAWN[slot]) * 1000) / 1000;
+
+// Cars with factory overfenders: whatever a kit draws next to the wheel arch stays below the
+// overfender, so the overfender always lies on top and kits need not know about it.
+const TUCK = 0.02; // m, distance over which a part comes back to its full depth
+const archDistance = (surface, car, point) => (a, y) => {
+  const cy = car.dimensions.wheelRadius;
+  const x = Math.abs(point(a, y, 0)[0]) - surface.axle;
+  return (y < cy ? Math.abs(x) : Math.hypot(x, y - cy)) - surface.archR;
+};
+function underTrim(surface, car, point) {
+  const o = car.overfender;
+  if (!o) return point;
+  const q = archDistance(surface, car, point);
+  return (a, y, out) => point(a, y, out <= 0.003 ? out : lerp(0.003, out, smoothstep(o.width + 0.006, o.width + TUCK, q(a, y))));
+}
+// 0..1 factor for full, rounded surfaces: lets them flatten out softly towards an overfender.
+function calmAt(surface, car, point) {
+  const o = car.overfender;
+  if (!o) return () => 1;
+  const q = archDistance(surface, car, point);
+  return (a, y) => smoothstep(o.width - 0.01, o.width + 0.12, q(a, y));
+}
+const trimWidth = (car) => (car.overfender ? car.overfender.width + TUCK : 0);
+
 // Arch outline from the height y0 down to `bottom`, on the side facing away from the door
 // (dir = 1) or facing the door (dir = -1). Returned as [reach from axle, y].
 function archPath(surface, d, y0, bottom) {
@@ -42,9 +70,9 @@ function bumperAnchor(slot, surface, car, limits) {
   const edgeEnd = aAtX(dir * (surface.axle + surface.archR));
   const seam = (a) => lerp(def.seamCenter, def.seamArch, smoothstep(0.25, 1, Math.abs(a) / seamEnd));
   const chart = rear ? {
-    point: (a, y, out) => surface.wall.point(surface.S + a, y, out),
+    point: underTrim(surface, car, (a, y, out) => surface.wall.point(surface.S + a, y, out)),
     reach: (a, y, ends, sides) => surface.wall.reach(surface.S + a, y, ends, sides),
-  } : surface.wall;
+  } : { ...surface.wall, point: underTrim(surface, car, surface.wall.point) };
   const bottom = rear
     ? (a) => surface.base + 0.045 * (1 - smoothstep(0.35, 1, Math.abs(a) / edgeEnd))
     : () => surface.base;
@@ -68,6 +96,10 @@ function bumperAnchor(slot, surface, car, limits) {
   const tip = chart.point(0, lerp(surface.base, def.seamCenter, 0.45), 0);
   return {
     slot, chart, dir, seam, bottom, outline, aAtX, aAtZ, seamEnd, edgeEnd,
+    // Like edgeEnd, but clear of an overfender. For things that must stay fully visible.
+    freeEnd: aAtX(dir * (surface.axle + surface.archR + trimWidth(car))),
+    scale: scaleOf(slot, def.seamCenter - surface.base),
+    calm: calmAt(surface, car, chart.point),
     // Lowest height a front part may have when it sticks out `extra` past the car.
     lowest: (extra) => Math.max(limits.minGroundClearance,
       rear ? 0 : rampHeight(surface.hl + extra - surface.axle, limits.minApproachAngle, d.wheelRadius)) + 0.002,
@@ -89,11 +121,14 @@ function skirtAnchor(surface, car, limits) {
   const sideChart = (side) => ({
     flip: side > 0,
     side,
-    point: (x, y, out) => surface.wall.point(side * surface.sAtX(x), y, out),
+    point: underTrim(surface, car, (x, y, out) => surface.wall.point(side * surface.sAtX(x), y, out)),
     reach: (x, y, sides) => surface.wall.reach(side * surface.sAtX(x), y, 0, sides),
   });
   return {
     slot: 'side_skirt', charts: [sideChart(1), sideChart(-1)], seam, bottom, end,
+    freeEnd: end - trimWidth(car),
+    scale: scaleOf('side_skirt', seam(0) - surface.base),
+    calm: calmAt(surface, car, (x, y, out) => surface.wall.point(surface.sAtX(x), y, out)),
     outline: (bottomFn = bottom, marks = []) => {
       const n = 12;
       const at = (i) => lerp(-end, end, i / n);
@@ -115,12 +150,15 @@ function skirtAnchor(surface, car, limits) {
   };
 }
 
-export function resolveAnchors(surface, car, limits) {
+export function resolveAnchors(surface, car, carLimits) {
+  // The side limit counts from the full width, so panels next to an overfender get a bit more.
+  const limits = { ...carLimits, maxExtraSide: carLimits.maxExtraSide + (car.overfender?.thickness ?? 0) };
   // Heights shared by all three slots, for lines that run around the whole car. They are
   // set by the lowest skirt seam, because the skirt has the least room.
   const sk = car.anchors.side_skirt;
-  const width = 0.017;
-  const pitch = 0.038;
+  const size = scaleOf('side_skirt', (sk.seamFront + sk.seamRear) / 2 - surface.base);
+  const width = 0.017 * size;
+  const pitch = 0.038 * size;
   const high = Math.min(sk.seamFront, sk.seamRear) - 0.015 - width / 2;
   const belt = { width, heights: [high - 2 * pitch, high - pitch, high] };
   return {

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import { lerp } from '../src/geometry/curve.js';
 import { audit } from '../src/geometry/panel.js';
 import { createCar } from '../src/viewport/car.js';
 import { accessories } from '../src/kits/accessories.js';
@@ -91,7 +92,10 @@ if (!only) {
   const problems = checkCatalog();
   for (const p of problems) console.log(`GAGAL katalog: ${p}`);
   if (!problems.length) console.log(`ok    katalog: ${parts.length} part, semua punya generator`);
-  for (const r of runs) process.stdout.write(r.text);
+  runs.forEach((r, i) => {
+    process.stdout.write(r.text);
+    if (r.code && !r.text.includes('GAGAL')) console.log(`GAGAL ${jobs[i].join(' + ')}: proses berhenti dengan kode ${r.code}`);
+  });
   const bad = runs.filter((r) => r.code).length;
   console.log(bad || problems.length ? `\n${bad} dari ${runs.length} kombinasi mobil + kit gagal` : '\nSemua cek lolos');
   process.exit(bad || problems.length ? 1 : 0);
@@ -200,7 +204,7 @@ const MIXES = [
   ['standard', 'lintasan-a', 'jalan-b'], ['bilah-b', 'jalan-b', 'warisan-a'],
   ['warisan-a', 'jalan-a', 'lintasan-b'], ['lintasan-a', 'warisan-a', 'standard'],
 ];
-function checkMixes(model) {
+function checkMixes(model, car) {
   for (const mix of MIXES) {
     SLOTS.forEach((slot, i) => model.setPart(slot, mix[i]));
     for (const id of Object.keys(accessories)) model.setAccessory(id, true);
@@ -209,6 +213,7 @@ function checkMixes(model) {
     const between = Math.min(front.min.x - skirt.max.x, skirt.min.x - rear.max.x);
     report(between > 0, `${mix.join(' + ')}: jarak antar part ${(between * 100).toFixed(1)} cm`);
     checkSolid(model, mix.join(' + '));
+    if (car.overfender) checkOverfender(model, car, mix.join(' + '));
   }
   for (const id of Object.keys(accessories)) model.setAccessory(id, false);
 }
@@ -228,6 +233,7 @@ function checkAccessories(model, d) {
       if (why) {
         refused.set(why, [...(refused.get(why) ?? []), kit]);
         if (model.setAccessory(id, true) || model.fitted[id]) problems.push(`${kit}: terpasang padahal ditolak`);
+        model.setAccessory(id, false);
         continue;
       }
       const part = model.setAccessory(id, true);
@@ -270,6 +276,33 @@ function checkAccessories(model, d) {
     const no = [...refused].map(([why, list]) => `; "${why}" di ${list.join(', ')}`).join('');
     report(!problems.length, `aksesori ${id}: ${n} segitiga, jarak ke bodi maks ${(worst * 1000).toFixed(1)} mm${no}${problems.length ? ' -> ' + [...new Set(problems)].join(', ') : ''}`);
   }
+}
+
+// Nothing may lie over the factory overfender: look straight at it all along both legs.
+function checkOverfender(model, car, label) {
+  const ray = new THREE.Raycaster();
+  const { surface } = model;
+  const solids = model.root.children.filter((c) => c.name !== 'wheels');
+  const hidden = [];
+  model.root.updateMatrixWorld(true);
+  let n = 0;
+  for (const end of [1, -1]) for (const side of [1, -1]) for (let i = 0; i <= 48; i++) {
+    const t = lerp(-0.45, Math.PI + 0.45, i / 48); // past both ends, along the straight legs
+    for (const q of [0.2, 0.8]) {
+      const r = surface.archR + car.overfender.width * q;
+      const leg = t < 0 ? 1 : t > Math.PI ? -1 : 0;
+      const x = end * surface.axle + (leg ? leg * r : Math.cos(t) * r);
+      const y = car.dimensions.wheelRadius + (leg ? -surface.archR * (t < 0 ? -t : t - Math.PI) : Math.sin(t) * r);
+      if (y < surface.base + 0.004) continue;
+      const s = side * surface.sAtX(x);
+      const from = new THREE.Vector3(...surface.side.point(s, y, 0.2));
+      const to = new THREE.Vector3(...surface.side.point(s, y, -0.02));
+      ray.set(from, to.sub(from).normalize());
+      n++;
+      if (ray.intersectObjects(solids, true)[0]?.object.name !== 'overfender') hidden.push(`${x.toFixed(2)},${y.toFixed(2)}`);
+    }
+  }
+  report(!hidden.length, `${label}: overfender tertutup di ${hidden.length} dari ${n} titik${hidden.length ? ` (contoh ${hidden.slice(0, 3).join(' ')})` : ''}`);
 }
 
 // The three WARISAN grooves must sit at the same heights on all three parts. Measured as the
@@ -318,7 +351,7 @@ for (const car of selected) {
 
   if (onlyFamily === 'aksesori') checkAccessories(model, d);
   if (onlyFamily === 'campuran') {
-    checkMixes(model);
+    checkMixes(model, car);
     checkBelt(model);
   }
   for (const family of kitsFor(car).filter((f) => !onlyFamily || f === onlyFamily)) {
@@ -369,6 +402,7 @@ for (const car of selected) {
     }
 
     checkSolid(model, family);
+    if (car.overfender) checkOverfender(model, car, family);
   }
   // A part swapped in while wireframe is on must also be wireframe, and the old one freed.
   const old = model.mounted.front_bumper;
@@ -384,4 +418,5 @@ for (const car of selected) {
   report(audit.worst < 1e-7, `luas panel utuh (selisih terbesar ${audit.worst.toExponential(1)})`);
   model.dispose();
 }
-process.exit(failed ? 1 : 0);
+// Let the process end by itself: a forced exit can crash on Windows while output is pending.
+process.exitCode = failed ? 1 : 0;

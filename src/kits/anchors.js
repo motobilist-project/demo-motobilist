@@ -1,0 +1,105 @@
+import { clamp, lerp, smoothstep } from '../geometry/curve.js';
+
+// Anchors tell a kit where its slot is. cars.json only stores the seam heights; width,
+// height, position and wheel arch cuts are read from the body surface, so they always match.
+//
+// Bumper charts use (a, y): a = distance around the bumper from the car's centre line,
+// negative on one side and positive on the other. Front and rear work the same way.
+// Skirt charts use (x, y): x = position along the car, positive to the front.
+
+export const GAP = 0.003; // half of a shut line
+export const RIM = 0.03; // depth of folded panel edges
+
+// Arch outline from the height y0 down to `bottom`, on the side facing away from the door
+// (dir = 1) or facing the door (dir = -1). Returned as [reach from axle, y].
+function archPath(surface, d, y0, bottom) {
+  const r = surface.archR;
+  const t0 = Math.asin(clamp((y0 - d.wheelRadius) / r, -1, 1));
+  const path = [];
+  const n = 10;
+  for (let i = 0; i <= n; i++) {
+    const t = lerp(t0, 0, i / n);
+    path.push([Math.cos(t) * r, d.wheelRadius + Math.sin(t) * r]);
+  }
+  path.push([r, bottom]);
+  return path;
+}
+
+function bumperAnchor(slot, surface, car, limits) {
+  const d = car.dimensions;
+  const rear = slot === 'rear_bumper';
+  const def = car.anchors[slot];
+  const dir = rear ? -1 : 1;
+  const aAtX = (x) => (rear ? surface.S - surface.sAtX(x) : surface.sAtX(x));
+  const aAtZ = (z) => (rear ? surface.S - surface.sAtZ(z, true) : surface.sAtZ(z));
+  const reach = Math.cos(Math.asin((def.seamArch - d.wheelRadius) / surface.archR)) * surface.archR;
+  const seamEnd = aAtX(dir * (surface.axle + reach));
+  const edgeEnd = aAtX(dir * (surface.axle + surface.archR));
+  const seam = (a) => lerp(def.seamCenter, def.seamArch, smoothstep(0.25, 1, Math.abs(a) / seamEnd));
+  const chart = rear ? { point: (a, y, out) => surface.wall.point(surface.S + a, y, out) } : surface.wall;
+  const bottom = rear
+    ? (a) => surface.base + 0.045 * (1 - smoothstep(0.35, 1, Math.abs(a) / edgeEnd))
+    : () => surface.base;
+
+  // Closed outline of the slot. Kits may pass their own bottom edge.
+  const outline = (bottomFn = bottom, top = (a) => seam(a) - GAP) => {
+    const half = [];
+    const n = 16;
+    for (let i = 0; i <= n; i++) half.push([(seamEnd * i) / n, top((seamEnd * i) / n)]);
+    const arch = archPath(surface, d, top(seamEnd), bottomFn(edgeEnd))
+      .map(([r, y]) => [aAtX(dir * (surface.axle + r)), y]);
+    half.push(...arch.slice(1));
+    for (let i = n - 1; i >= 0; i--) half.push([(edgeEnd * i) / n, bottomFn((edgeEnd * i) / n)]);
+    const mirror = half.slice(1, -1).reverse().map(([a, y]) => [-a, y]);
+    return [...half, ...mirror];
+  };
+
+  const tip = chart.point(0, lerp(surface.base, def.seamCenter, 0.45), 0);
+  return {
+    slot, chart, dir, seam, bottom, outline, aAtX, aAtZ, seamEnd, edgeEnd,
+    position: [tip[0], surface.base, 0],
+    width: d.width,
+    height: def.seamCenter - surface.base,
+    archCut: { axleX: dir * surface.axle, radius: surface.archR, centerY: d.wheelRadius },
+    dimensions: d, limits,
+  };
+}
+
+function skirtAnchor(surface, car, limits) {
+  const d = car.dimensions;
+  const def = car.anchors.side_skirt;
+  const end = surface.axle - surface.archR;
+  const seam = (x) => lerp(def.seamRear, def.seamFront, clamp((x + end) / (2 * end), 0, 1));
+  const bottom = () => surface.base;
+  const sideChart = (side) => ({
+    flip: side > 0,
+    point: (x, y, out) => surface.wall.point(side * surface.sAtX(x), y, out),
+  });
+  return {
+    slot: 'side_skirt', charts: [sideChart(1), sideChart(-1)], seam, bottom, end,
+    outline: (bottomFn = bottom) => {
+      const n = 12;
+      const at = (i) => lerp(-end, end, i / n);
+      const top = [];
+      const low = [];
+      for (let i = 0; i <= n; i++) {
+        top.push([at(i), seam(at(i)) - GAP]);
+        low.push([at(i), bottomFn(at(i))]);
+      }
+      return [...low, ...top.reverse()];
+    },
+    position: [0, surface.base, d.width / 2],
+    width: 2 * end,
+    height: seam(0) - surface.base,
+    archCut: { axleX: surface.axle, radius: surface.archR, centerY: d.wheelRadius },
+    dimensions: d, limits,
+  };
+}
+
+export function resolveAnchors(surface, car, limits) {
+  return {
+    front_bumper: bumperAnchor('front_bumper', surface, car, limits),
+    side_skirt: skirtAnchor(surface, car, limits),
+    rear_bumper: bumperAnchor('rear_bumper', surface, car, limits),
+  };
+}

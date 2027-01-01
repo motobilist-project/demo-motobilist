@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 // Procedural matcap, so there is no third-party texture to license.
 function makeMatcap(base, light, dark) {
+  // No canvas when the geometry checks run in Node.
+  if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
@@ -19,9 +21,34 @@ function makeMatcap(base, light, dark) {
 const clay = (base, light, dark) =>
   new THREE.MeshMatcapMaterial({ matcap: makeMatcap(base, light, dark), side: THREE.DoubleSide });
 
+// Shared by every part. Never dispose these when a part is swapped.
 export const materials = {
   paint: clay('#9a9a9a', '#e6e6e6', '#3f3f3f'),
-  glass: clay('#3a3a3a', '#a8a8a8', '#141414'),
+  glass: clay('#2f2f2f', '#9a9a9a', '#101010'),
+  trim: clay('#232323', '#4e4e4e', '#0b0b0b'),
+  lens: clay('#3c3c3c', '#787878', '#1a1a1a'),
+  light: clay('#dedede', '#ffffff', '#a8a8a8'),
   tire: clay('#262626', '#5c5c5c', '#0c0c0c'),
   rim: clay('#b4b4b4', '#f4f4f4', '#4a4a4a'),
 };
+
+const wire = new THREE.MeshBasicMaterial({ color: '#c8c8c8', wireframe: true });
+
+export function mesh(geometry, material, name = '') {
+  const m = new THREE.Mesh(geometry, materials[material]);
+  m.name = name;
+  m.userData.material = material;
+  return m;
+}
+
+// Solid = clay shading. Wireframe = same meshes drawn as lines.
+export function applyShading(root, wireframe) {
+  root.traverse((o) => {
+    if (o.isMesh) o.material = wireframe ? wire : materials[o.userData.material];
+  });
+}
+
+// Free GPU memory of a removed part. Materials are shared and stay alive.
+export function disposeGeometry(root) {
+  root.traverse((o) => o.geometry?.dispose());
+}

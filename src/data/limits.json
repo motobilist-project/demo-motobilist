@@ -1,0 +1,9 @@
+{
+  "_catatan": "ASUMSI desain prototype, bukan batas hukum. Ubah angka 'value' di sini. Mobil di cars.json boleh punya blok 'limits' sendiri untuk menimpa nilai ini. Satuan meter dan derajat.",
+  "maxExtraFront": { "value": 0.05, "status": "ASUMSI", "note": "Tambahan panjang maksimal di depan" },
+  "maxExtraRear": { "value": 0.05, "status": "ASUMSI", "note": "Tambahan panjang maksimal di belakang" },
+  "maxExtraSide": { "value": 0.03, "status": "ASUMSI", "note": "Tambahan lebar maksimal per sisi, dihitung dari lebar total mobil" },
+  "minGroundClearance": { "value": 0.12, "status": "ASUMSI", "note": "Ground clearance terendah (polisi tidur)" },
+  "minApproachAngle": { "value": 10, "status": "ASUMSI", "note": "Sudut datang minimal, dari ban depan ke ujung bawah bumper" },
+  "maxTrianglesPerPart": { "value": 5000, "status": "TARGET", "note": "Segitiga maksimal per komponen" }
+}

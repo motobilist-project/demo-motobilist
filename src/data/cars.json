@@ -10,6 +10,16 @@
       "wheelRadius": 0.34,
       "wheelWidth": 0.24,
       "rideHeight": 0.19
+    },
+    "shape": {
+      "shoulder": { "nose": 0.645, "frontAxle": 0.785, "cowl": 0.83, "rearAxle": 0.895, "tail": 0.895 },
+      "cowlX": 0.8,
+      "cabin": { "frontX": 0.98, "headerX": 0.12, "peakX": -0.3, "rearX": -1.82, "height": 1.29 }
+    },
+    "anchors": {
+      "front_bumper": { "seamCenter": 0.555, "seamArch": 0.6 },
+      "side_skirt": { "seamFront": 0.3, "seamRear": 0.32 },
+      "rear_bumper": { "seamCenter": 0.6, "seamArch": 0.6 }
     }
   }
 ]

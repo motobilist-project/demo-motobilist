@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const VIEWS = {
   persp: new THREE.Vector3(1, 0.45, 1),
   front: new THREE.Vector3(1, 0, 0),
+  rear: new THREE.Vector3(-1, 0, 0),
   side: new THREE.Vector3(0, 0, 1),
   top: new THREE.Vector3(0, 1, 0.0001),
 };
@@ -54,7 +55,7 @@ export function createViewport(container) {
     const target = new THREE.Vector3(0, 0.62, 0);
     // Pull back far enough for the car to fit, including on portrait screens.
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const halfWidth = { persp: 2.55, front: 1.25, side: 2.5, top: camera.aspect < 1 ? 1.3 : 2.5 }[name];
+    const halfWidth = { persp: 2.55, front: 1.25, rear: 1.25, side: 2.5, top: camera.aspect < 1 ? 1.3 : 2.5 }[name];
     const halfHeight = name === 'top' ? (camera.aspect < 1 ? 2.5 : 1.3) : 1.2;
     const dist = Math.max(halfWidth / (tan * camera.aspect), halfHeight / tan) + 1;
     // On a portrait screen, turn the top view so the car runs vertically.
@@ -91,14 +92,4 @@ export function createViewport(container) {
       setView(name);
     },
   };
-}
-
-// Solid = clay shading. Wireframe = same meshes drawn as lines.
-export function setWireframe(model, on) {
-  const line = new THREE.MeshBasicMaterial({ color: '#c8c8c8', wireframe: true });
-  model.traverse((o) => {
-    if (!o.isMesh) return;
-    o.userData.solid ??= o.material;
-    o.material = on ? line : o.userData.solid;
-  });
 }

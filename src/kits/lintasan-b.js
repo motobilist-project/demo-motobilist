@@ -60,14 +60,29 @@ function sideSkirt(anchor) {
   const top = y + 0.014 * u;
   const H = 0.085 * u;
   return group('lintasan-b-skirt', anchor.charts.flatMap((chart) => {
-    // The painted edge climbs in one straight line to the front; the dark wedge below it widens.
+    // The painted edge breaks twice: a deep foot at either end, and between them a long dark
+    // window crossed by two blades, like the mouth of the front bumper.
     const knee = -freeEnd + 0.3;
-    const mid = (x) => lerp(top, anchor.seam(x), lerp(0.1, 0.62, clamp((x - knee) / (end - knee), 0, 1)));
+    const slope = 0.09 * u; // length of each break
+    const w0 = knee + 0.2;
+    const w1 = freeEnd - 0.2;
+    const open = (x) => clamp(Math.min(x - w0, w1 - x) / slope, 0, 1);
+    const mid = (x) => lerp(top, anchor.seam(x), lerp(0.08, 0.72, open(x)));
+    // A pair of steps close together keeps each corner crisp.
+    const marks = [w0, w0 + slope, w1 - slope, w1].flatMap((x) => [x - 0.002, x + 0.002]);
     const wall = sweep(chart, -end, end, (x) => {
       const seam = anchor.seam(x) - GAP;
       return [[0, seam], [0.014 * u * anchor.calm(x, mid(x)), mid(x) + 0.014 * u], [0.006, mid(x)], [-0.035, mid(x)], [-RIM, seam]];
-    }, { steps: 24 });
-    const wedge = sweep(chart, -end, end, (x) => [[-0.014, mid(x) + 0.002], [-0.01, top - 0.002], [-0.045, top - 0.002], [-0.04, mid(x) + 0.002]], { steps: 24 });
+    }, { steps: 20, marks });
+    const wedge = sweep(chart, -end, end, (x) => [[-0.014, mid(x) + 0.002], [-0.01, top - 0.002], [-0.045, top - 0.002], [-0.04, mid(x) + 0.002]], { steps: 20, marks });
+    // Crossing blades near the front: a long flat one and a short steep one, both tapered.
+    // They slip behind the painted edge above and into the plate below.
+    const strut = (t0, t1, n0, n1, out) => {
+      const [low, high] = [lerp(w0, w1, t0), lerp(w0, w1, t1)];
+      const [y0, y1] = [top - 0.006, mid(high) + 0.006];
+      return mesh(panel(chart, [[low - n0, y0], [low + n0, y0], [high + n1, y1], [high - n1, y1]], { out, rim: 0.02, grid: [0.06, 0.05] }), 'paint');
+    };
+    const blades = [strut(0.3, 0.86, 0.022, 0.07, 0.002), strut(0.84, 0.56, 0.05, 0.02, -0.004)];
     // Dark plate whose rear end folds up in front of the wheel.
     const fence = (x) => H * clamp((knee - x) / 0.1, 0, 1);
     const blade = sweep(chart, -end, end, (x, t) => {
@@ -76,7 +91,7 @@ function sideSkirt(anchor) {
       const w = lerp(out, chart.reach(x, top + h, sides) - 0.003, h / H);
       return [[-0.05, y], [out - 0.004, y], [out, y + 0.005], [w, top + h], [w - 0.014, top + h], [lerp(out - 0.014, -0.012, h / H), top + h * 0.9], [-0.05, top]];
     }, { steps: 64 });
-    return [mesh(wall, 'paint'), mesh(wedge, 'trim'), mesh(blade, 'trim')];
+    return [mesh(wall, 'paint'), mesh(wedge, 'trim'), ...blades, mesh(blade, 'trim')];
   }));
 }
 

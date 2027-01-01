@@ -95,17 +95,18 @@ const hoodVent = {
 };
 
 // Slanted plate behind the front wheel with three rising slots.
+const DOOR_GAP = 0.045; // m of plain fender between the door shut line and the vent
 const fenderEdges = ({ surface, anchors, trim }) => {
   const sk = anchors.side_skirt;
   const wheelY = anchors.front_bumper.archCut.centerY;
   const r = surface.archR + 1.3 * trim;
   const rear = (y) => {
     const t = clamp((y - sk.seam(sk.end)) / (surface.topAt(surface.sAtX(sk.end)) - sk.seam(sk.end)), 0, 1);
-    return frontDoorX(surface, t) + 0.022;
+    return frontDoorX(surface, t) + DOOR_GAP;
   };
   const front = (y) => surface.axle - Math.sqrt(Math.max(0, r * r - (y - wheelY) ** 2)) - 0.03;
-  const y0 = wheelY + 0.1 + 2.4 * trim; // higher up, where an overfender leaves more room
-  const y1 = Math.min(y0 + 0.24, surface.topAt(surface.sAtX(sk.end)) - 0.1);
+  const y0 = wheelY + 0.14 + 2.4 * trim; // higher up, where an overfender leaves more room
+  const y1 = Math.min(y0 + 0.185, surface.topAt(surface.sAtX(sk.end)) - 0.1);
   return { rear, front, y0, y1 };
 };
 const fenderVent = {

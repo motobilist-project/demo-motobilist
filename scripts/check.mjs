@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { lerp } from '../src/geometry/curve.js';
 import { audit } from '../src/geometry/panel.js';
+import { frontDoorX } from '../src/body/body.js';
 import { createCar } from '../src/viewport/car.js';
 import { accessories } from '../src/kits/accessories.js';
 import { kits, SLOTS } from '../src/kits/index.js';
@@ -399,6 +400,14 @@ function checkAccessories(model, d) {
       });
       if (bad) problems.push(`${kit}: ${bad} titik rusak`);
       if (inWheel) problems.push(`${kit}: ${inWheel} titik di ruang roda`);
+      if (id === 'fender-vent') {
+        // Plain fender must stay visible between the vent and the door shut line.
+        const sk = model.anchors.side_skirt;
+        const [low, high] = [sk.seam(sk.end), surface.topAt(surface.sAtX(sk.end))];
+        let gap = Infinity;
+        vertices(part, (v) => { gap = Math.min(gap, v.x - frontDoorX(surface, (v.y - low) / (high - low))); });
+        if (gap < 0.04) problems.push(`${kit}: hanya ${(gap * 100).toFixed(1)} cm dari garis pintu`);
+      }
       // Loose parts: every connected piece on each side must come close to the car itself.
       const rest = model.root.children.filter((c) => c !== part && c.name !== 'wheels');
       for (const m of part.children) {

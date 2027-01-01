@@ -120,12 +120,18 @@ const faceNormal = (a, b, c, d) => {
 // Solid bar: a closed cross-section [[out, b], ...] carried along a chart from a0 to a1.
 // The section may be a function (a, t), as long as the point count stays the same.
 // Shading is smooth along the bar and crisp across its edges. `ends` puts more steps near
-// both ends, for sections that change shape there.
-export function sweep(chart, a0, a1, section, { steps = 24, ends = false } = {}) {
+// both ends, for sections that change shape there. `marks` adds steps at exact positions,
+// for sections with a corner.
+export function sweep(chart, a0, a1, section, { steps = 24, ends = false, marks = [] } = {}) {
   const at = (a, t) => (typeof section === 'function' ? section(a, t) : section);
   const rows = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = ends ? (1 - Math.cos((Math.PI * i) / steps)) / 2 : i / steps;
+  const ts = Array.from({ length: steps + 1 }, (_, i) => (ends ? (1 - Math.cos((Math.PI * i) / steps)) / 2 : i / steps));
+  if (marks.length) {
+    ts.push(...marks.map((a) => (a - a0) / (a1 - a0)).filter((t) => t > 0 && t < 1));
+    ts.sort((p, q) => p - q);
+    steps = ts.length - 1;
+  }
+  for (const t of ts) {
     const a = a0 + (a1 - a0) * t;
     rows.push(at(a, t).map(([out, b]) => chart.point(a, b, out)));
   }

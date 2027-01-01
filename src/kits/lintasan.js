@@ -39,7 +39,7 @@ function frontBumper(anchor) {
   const rods = [-1, 1].map((k) => {
     const low = P(k * 0.25, 0)[0];
     const high = P(k * 0.22, 0.78);
-    return rod(chart.point(low, top, chart.reach(low, top, ends - 0.02, sides)), chart.point(high[0], high[1], -0.004), 0.008 * u, 'light');
+    return rod(chart.point(low, top, chart.reach(low, top, ends - 0.02, sides)), chart.point(high[0], high[1], -0.004), 0.008 * u, 'trim');
   });
 
   return withMounts(group('lintasan-front', mesh(skin, 'paint'), recess(chart, mouth, 0.09), bars, struts, splitter, rods), { canard: { from: 0.83 } });

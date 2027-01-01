@@ -18,6 +18,8 @@ const parts = JSON.parse(fs.readFileSync(new URL('../src/data/parts.json', impor
 const presets = JSON.parse(fs.readFileSync(new URL('../src/data/presets.json', import.meta.url)));
 const cars = JSON.parse(fs.readFileSync(new URL('../src/data/cars.json', import.meta.url)));
 
+// Kits whose three parts are all released for this body.
+const kitsFor = (car) => Object.keys(kits).filter((k) => parts.filter((p) => p.kit === k).every((p) => p.compatibility.includes(car.bodyType)));
 const variant = (id, dimensions, shape, anchors) => {
   const c = structuredClone(cars[0]);
   c.id = id;
@@ -69,7 +71,7 @@ function checkCatalog() {
 const all = [...cars, ...stress];
 const [only, onlyFamily] = process.argv.slice(2);
 if (!only) {
-  const jobs = all.flatMap((car) => [...Object.keys(kits), 'campuran', 'aksesori'].map((family) => [car.id, family]));
+  const jobs = all.flatMap((car) => [...kitsFor(car), ...(kitsFor(car).length === Object.keys(kits).length ? ['campuran', 'aksesori'] : [])].map((family) => [car.id, family]));
   const run = (args) => new Promise((done) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args]);
     let text = '';
@@ -306,6 +308,7 @@ for (const car of selected) {
   const model = createCar(car);
   const { limits: L, surface, anchors } = model;
   const d = car.dimensions;
+  const hw = d.width / 2 - (car.overfender?.thickness ?? 0); // half width of the painted body
   console.log(`\n${car.id}${onlyFamily ? ` + ${onlyFamily}` : ''}`);
   const nan = [];
   model.root.updateMatrixWorld(true);
@@ -318,7 +321,7 @@ for (const car of selected) {
     checkMixes(model);
     checkBelt(model);
   }
-  for (const family of Object.keys(kits).filter((f) => !onlyFamily || f === onlyFamily)) {
+  for (const family of kitsFor(car).filter((f) => !onlyFamily || f === onlyFamily)) {
     for (const slot of SLOTS) {
       model.setPart(slot, family);
       const part = model.mounted[slot];
@@ -340,7 +343,7 @@ for (const car of selected) {
         const reach = v.x * dir - surface.axle;
         if (slot !== 'side_skirt' && reach > 0) ramp = Math.min(ramp, rampAngle(reach, v.y, d.wheelRadius));
         for (const ax of [surface.axle, -surface.axle]) {
-          const inner = d.width / 2 - d.wheelWidth - 0.022;
+          const inner = hw - d.wheelWidth - 0.022;
           if (Math.hypot(v.x - ax, v.y - d.wheelRadius) < d.wheelRadius + 0.02 && Math.abs(v.z) > inner) inWheel++;
         }
       });

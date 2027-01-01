@@ -1,4 +1,4 @@
-import cars from './data/cars.json';
+import { carFromAddress } from './data/car.js';
 import parts from './data/parts.json';
 import presets from './data/presets.json';
 import { SLOTS } from './kits/index.js';
@@ -8,9 +8,10 @@ import { createViewport } from './viewport/viewport.js';
 
 const $ = (id) => document.getElementById(id);
 const viewport = createViewport($('viewport'));
-const car = cars[0];
+const car = carFromAddress();
 const model = createCar(car);
 viewport.scene.add(model.root);
+viewport.setCar(car.dimensions.length, car.dimensions.width, car.shape.cabin.height);
 $('car-name').textContent = car.name;
 
 // Display controls.
@@ -47,6 +48,7 @@ const slots = $('slots');
 const variants = $('variants');
 const actions = $('actions');
 let activeSlot = SLOTS[0]; // a slot, or 'accessory'
+slots.querySelector('[data-slot=accessory]').hidden = !extras.length;
 
 function button(text, { pressed, key, label, onClick, disabled = false }) {
   const b = document.createElement('button');

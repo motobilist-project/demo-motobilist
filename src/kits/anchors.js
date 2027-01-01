@@ -75,6 +75,7 @@ function bumperAnchor(slot, surface, car, limits) {
     width: d.width,
     height: def.seamCenter - surface.base,
     archCut: { axleX: dir * surface.axle, radius: surface.archR, centerY: d.wheelRadius },
+    factory: car.factory ?? {},
     dimensions: d, limits,
   };
 }
@@ -109,6 +110,7 @@ function skirtAnchor(surface, car, limits) {
     width: 2 * end,
     height: seam(0) - surface.base,
     archCut: { axleX: surface.axle, radius: surface.archR, centerY: d.wheelRadius },
+    factory: car.factory ?? {},
     dimensions: d, limits,
   };
 }

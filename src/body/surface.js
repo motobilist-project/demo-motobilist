@@ -9,7 +9,9 @@ import { clamp, curve, gauss, lerp, segment, smoothCurve, smoothstep } from '../
 //               positive on the +Z side. Periodic, so parts may cross either centre line.
 // side  (s, y)  wall, continued over the shoulder radius above the shoulder line.
 // deck  (x, z)  hood and trunk lid.
-// cabin (x, w)  greenhouse, w = signed angle from the roof centre (0) to the beltline (1).
+// cabin (u, w)  greenhouse, w = signed angle from the roof centre (0) to the beltline (1).
+//               u runs along the roof. It equals x, except on an upright tailgate, where it
+//               keeps counting down the slope.
 
 const SHOULDER = 0.05; // radius between wall and deck
 
@@ -48,6 +50,35 @@ function outlinePoints(d) {
   }
   pts.push(...end(xr, 3.5, -1).reverse());
   return pts;
+}
+
+// Upright tailgate: the roof runs back to roofEndX, then drops in a straight, slightly raked
+// line to rearX at the beltline. In plan view it follows the rounded tail of the body.
+function tailgate(c, beltY, edge) {
+  const top = c.height - (c.roofDrop ?? 0.05);
+  const low = beltY(c.rearX);
+  const length = Math.hypot(c.roofEndX - c.rearX, top - low);
+  const end = c.roofEndX - length;
+  const on = (t) => c.roofEndX - length * t;
+  const roof = smoothCurve([
+    [c.frontX, beltY(c.frontX)],
+    [lerp(c.frontX, c.headerX, 0.5), lerp(beltY(c.frontX), c.height, 0.56)],
+    [c.headerX, c.height - 0.035],
+    [c.peakX, c.height],
+    [lerp(c.peakX, c.roofEndX, 0.6), lerp(c.height, top, 0.42)],
+    [c.roofEndX, top],
+    ...[0.15, 0.5, 0.85, 1].map((t) => [on(t), lerp(top, low, t)]),
+  ], 0.05);
+  const x = smoothCurve([
+    [c.frontX + 0.2, c.frontX + 0.2], [c.peakX, c.peakX], [lerp(c.peakX, c.roofEndX, 0.6), lerp(c.peakX, c.roofEndX, 0.6)], [c.roofEndX, c.roofEndX],
+    ...[0.15, 0.5, 0.85, 1].map((t) => [on(t), lerp(c.roofEndX, c.rearX, t)]),
+  ], 0.05);
+  // How far the body's rear edge lies ahead of its centre point, at a distance z.
+  const rear = edge.filter((p) => p[0] < 0).reverse();
+  const widest = rear.findIndex((p, i) => i && p[2] <= rear[i - 1][2]);
+  const quarter = widest > 0 ? rear.slice(0, widest) : rear;
+  const plan = curve(quarter.map((p) => [p[2], p[0] - quarter[0][0]]));
+  return { roof, x, end, bow: (u, z) => smoothstep(c.roofEndX + 0.9, c.roofEndX, u) * plan(z) };
 }
 
 export function createSurface(car) {
@@ -194,7 +225,8 @@ export function createSurface(car) {
   // Greenhouse: roof line along the centre, superellipse section across.
   const c = sh.cabin;
   const beltY = (x) => edgeAt(x)[0] - 0.02;
-  const roof = smoothCurve([
+  const gate = c.roofEndX !== undefined ? tailgate(c, beltY, edge) : null;
+  const roof = gate ? gate.roof : smoothCurve([
     [c.frontX, beltY(c.frontX)],
     [lerp(c.frontX, c.headerX, 0.5), lerp(beltY(c.frontX), c.height, 0.575)],
     [c.headerX, c.height - 0.035],
@@ -204,20 +236,21 @@ export function createSurface(car) {
   ], 0.07);
   const hw = d.width / 2;
   const cabinHalf = smoothCurve([
-    [c.frontX, hw - 0.2], [c.headerX, hw - 0.135], [c.peakX - 0.3, hw - 0.135], [c.rearX, hw - 0.26],
+    [c.frontX, hw - 0.2], [c.headerX, hw - 0.135], [c.peakX - 0.3, hw - 0.135], [gate ? gate.end : c.rearX, hw - (gate ? 0.15 : 0.26)],
   ], 0.12);
+  const e = 2 / (c.squareness ?? 2.5);
   const cabin = {
     point(x, w, out = 0) {
       const raw = (u, v) => {
         const th = Math.abs(v) * (Math.PI / 2);
-        const e = 2 / 2.5;
-        const y0 = beltY(u);
-        return [u, y0 + Math.max(0, roof(u) - y0) * Math.cos(Math.min(th, 1.5707)) ** e, Math.sign(v) * cabinHalf(u) * Math.sin(th) ** e];
+        const y0 = beltY(gate ? gate.x(u) : u);
+        const z = cabinHalf(u) * Math.sin(th) ** e;
+        return [gate ? gate.x(u) + gate.bow(u, z) : u, y0 + Math.max(0, roof(u) - y0) * Math.cos(Math.min(th, 1.5707)) ** e, Math.sign(v) * z];
       };
       const p = raw(x, w);
       if (!out) return p;
-      const e = 0.01;
-      const a0 = raw(x - e, w), a1 = raw(x + e, w), b0 = raw(x, w - e), b1 = raw(x, w + e);
+      const d1 = 0.01;
+      const a0 = raw(x - d1, w), a1 = raw(x + d1, w), b0 = raw(x, w - d1), b1 = raw(x, w + d1);
       const a = a1.map((v, i) => v - a0[i]);
       const b = b1.map((v, i) => v - b0[i]);
       const n = [b[1] * a[2] - b[2] * a[1], b[2] * a[0] - b[0] * a[2], b[0] * a[1] - b[1] * a[0]];
@@ -227,7 +260,11 @@ export function createSurface(car) {
   };
 
   return {
-    rearGlassX: lerp(c.peakX, c.rearX, 0.36), // upper edge of the rear glass
+    // Upper and lower edge of the rear glass, and the end of the greenhouse, as u.
+    rearGlassX: gate ? c.roofEndX - 0.05 : lerp(c.peakX, c.rearX, 0.36),
+    rearGlassEnd: gate ? lerp(gate.end, c.roofEndX, 0.2) : lerp(c.rearX, c.peakX, 0.13),
+    cabinEnd: gate ? gate.end : c.rearX,
+    hasTrunk: !gate,
     S, base, archR, axle, hl, shoulder, topAt, sAtX, sAtZ, outline, wall, side, deck, deckLoop, cabin, edge, edgeAt, beltY, roof,
   };
 }

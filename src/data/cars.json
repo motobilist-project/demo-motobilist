@@ -3,23 +3,92 @@
     "id": "coupe-01",
     "name": "Coupe generik",
     "bodyType": "coupe",
-    "dimensions": {
-      "length": 4.4,
-      "width": 1.8,
-      "wheelbase": 2.62,
-      "wheelRadius": 0.34,
-      "wheelWidth": 0.24,
-      "rideHeight": 0.19
+    "status": "ASUMSI",
+    "dimensions": {"length": 4.4, "width": 1.8, "wheelbase": 2.62, "wheelRadius": 0.34, "wheelWidth": 0.24, "rideHeight": 0.19},
+    "limits": {
+      "status": "ASUMSI",
+      "maxExtraFront": 0.05,
+      "maxExtraRear": 0.05,
+      "maxExtraSide": 0.03,
+      "minGroundClearance": 0.12,
+      "minApproachAngle": 10,
+      "note": "Bodi rendah dan panjang: 5 cm masih proporsional, 12 cm untuk polisi tidur"
     },
+    "style": {"headlamp": "blade", "taillamp": "bar", "doors": 2},
     "shape": {
-      "shoulder": { "nose": 0.645, "frontAxle": 0.785, "cowl": 0.83, "rearAxle": 0.895, "tail": 0.895 },
+      "shoulder": {"nose": 0.645, "frontAxle": 0.785, "cowl": 0.83, "rearAxle": 0.895, "tail": 0.895},
       "cowlX": 0.8,
-      "cabin": { "frontX": 0.98, "headerX": 0.12, "peakX": -0.3, "rearX": -1.82, "height": 1.29 }
+      "cabin": {"frontX": 0.98, "headerX": 0.12, "peakX": -0.3, "rearX": -1.82, "height": 1.29}
     },
     "anchors": {
-      "front_bumper": { "seamCenter": 0.555, "seamArch": 0.6 },
-      "side_skirt": { "seamFront": 0.3, "seamRear": 0.32 },
-      "rear_bumper": { "seamCenter": 0.6, "seamArch": 0.6 }
+      "front_bumper": {"seamCenter": 0.555, "seamArch": 0.6},
+      "side_skirt": {"seamFront": 0.3, "seamRear": 0.32},
+      "rear_bumper": {"seamCenter": 0.6, "seamArch": 0.6}
+    }
+  },
+  {
+    "id": "hatchback-01",
+    "name": "Hatchback generik",
+    "bodyType": "hatchback",
+    "status": "ASUMSI",
+    "dimensions": {"length": 4.05, "width": 1.77, "wheelbase": 2.58, "wheelRadius": 0.32, "wheelWidth": 0.22, "rideHeight": 0.18},
+    "limits": {
+      "status": "ASUMSI",
+      "maxExtraFront": 0.04,
+      "maxExtraRear": 0.04,
+      "maxExtraSide": 0.025,
+      "minGroundClearance": 0.12,
+      "minApproachAngle": 11,
+      "note": "Bodi pendek: 5 cm terlihat berlebihan. Overhang pendek, jadi 11 derajat masih memberi ruang"
+    },
+    "style": {"headlamp": "block", "taillamp": "column", "doors": 4, "pillarX": -0.16, "sideGlassEnd": -1.24, "spokes": 7, "splitSpokes": false},
+    "factory": {
+      "openings": [{"outline": [[0.36, 0.9], [0.4, 0.76]], "radius": 0.02}, {"outline": [[0.5, 0.58], [0.6, 0.18]], "bars": [0.31, 0.45], "radius": 0.04}],
+      "valance": 0.28
+    },
+    "shape": {
+      "shoulder": {"nose": 0.72, "frontAxle": 0.835, "cowl": 0.875, "rearAxle": 0.92, "tail": 0.93},
+      "cowlX": 0.82,
+      "cabin": {"frontX": 1.0, "headerX": 0.22, "peakX": -0.3, "roofEndX": -1.6, "rearX": -1.915, "height": 1.47, "roofDrop": 0.095, "squareness": 2.9}
+    },
+    "anchors": {
+      "front_bumper": {"seamCenter": 0.56, "seamArch": 0.58},
+      "side_skirt": {"seamFront": 0.29, "seamRear": 0.305},
+      "rear_bumper": {"seamCenter": 0.58, "seamArch": 0.58}
+    }
+  },
+  {
+    "id": "suv-01",
+    "name": "SUV generik",
+    "bodyType": "suv",
+    "status": "ASUMSI",
+    "dimensions": {"length": 4.45, "width": 1.86, "wheelbase": 2.7, "wheelRadius": 0.365, "wheelWidth": 0.24, "rideHeight": 0.235},
+    "limits": {
+      "status": "ASUMSI",
+      "maxExtraFront": 0.05,
+      "maxExtraRear": 0.05,
+      "maxExtraSide": 0.03,
+      "minGroundClearance": 0.17,
+      "minApproachAngle": 13,
+      "note": "17 cm menjaga kesan tinggi. Sudut pabrikan sekitar 16 derajat, dengan splitter tersisa sekitar 13"
+    },
+    "overfender": {"width": 0.055, "thickness": 0.014},
+    "style": {"headlamp": "slim", "taillamp": "hook", "doors": 4, "pillarX": -0.18, "sideGlassEnd": -1.74, "spokes": 6, "splitSpokes": true, "roofRails": true},
+    "factory": {
+      "openings": [{"outline": [[0.46, 0.92], [0.42, 0.46]], "bars": [0.57, 0.69, 0.81], "radius": 0.03}, {"outline": [[0.5, 0.27], [0.44, 0.1]], "radius": 0.02}],
+      "cladding": 0.27,
+      "skirtCladding": 0.62,
+      "valance": 0.36
+    },
+    "shape": {
+      "shoulder": {"nose": 0.94, "frontAxle": 1.01, "cowl": 1.05, "rearAxle": 1.08, "tail": 1.085},
+      "cowlX": 0.9,
+      "cabin": {"frontX": 1.08, "headerX": 0.42, "peakX": -0.3, "roofEndX": -1.9, "rearX": -2.11, "height": 1.68, "roofDrop": 0.05, "squareness": 3.7}
+    },
+    "anchors": {
+      "front_bumper": {"seamCenter": 0.7, "seamArch": 0.68},
+      "side_skirt": {"seamFront": 0.385, "seamRear": 0.395},
+      "rear_bumper": {"seamCenter": 0.72, "seamArch": 0.69}
     }
   }
 ]

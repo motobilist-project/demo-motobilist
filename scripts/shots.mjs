@@ -1,4 +1,5 @@
-// Screenshots of the production build for every kit. Usage: npm run shots
+// Screenshots of the production build for every kit. Usage: npm run shots [-- bodi]
+// "bodi" only takes the standard parts on every car body.
 // Uses the installed Chrome, so no browser download is needed.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,6 +7,8 @@ import { preview } from 'vite';
 import { chromium } from 'playwright';
 
 const parts = JSON.parse(fs.readFileSync('src/data/parts.json'));
+const bodies = JSON.parse(fs.readFileSync('src/data/cars.json')).map((c) => c.bodyType);
+const onlyBodies = process.argv[2] === 'bodi';
 const kits = [...new Map(parts.filter((p) => p.kit).map((p) => [p.kit, p])).values()];
 fs.mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, strictPort: false }, logLevel: 'error' });
@@ -32,8 +35,9 @@ async function open(width, height, scale, address = url) {
   return page;
 }
 
-async function capture(device, width, height, scale, kit) {
-  const page = await open(width, height, scale);
+async function capture(device, width, height, scale, kit, body = bodies[0]) {
+  const page = await open(width, height, scale, `${url}?mobil=${body}`);
+  const file = `${device}-${body === bodies[0] ? '' : `${body}-`}${kit}`;
   // The reset button is disabled on a fresh page, which already shows the standard parts.
   const { family, variant } = kits.find((p) => p.kit === kit);
   if (kit !== 'standard') {
@@ -45,11 +49,12 @@ async function capture(device, width, height, scale, kit) {
     await page.click(`[data-slot=${slot}]`);
     await page.click(`[data-view=${view}]`);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: `shots/${device}-${kit}-${name}.png` });
+    await page.screenshot({ path: `shots/${file}-${name}.png` });
   }
   const accessoryTab = async () => {
+    if (await page.isHidden('[data-slot=accessory]')) return null;
     await page.click('[data-slot=accessory]');
-    await page.screenshot({ path: `shots/${device}-${kit}-aksesori.png` });
+    await page.screenshot({ path: `shots/${file}-aksesori.png` });
     return page.evaluate(() => Math.round((document.querySelector('#viewport').offsetHeight / innerHeight) * 100));
   };
   const size = await page.evaluate(() => ({
@@ -57,7 +62,7 @@ async function capture(device, width, height, scale, kit) {
     height: document.querySelector('#viewport').offsetHeight,
     width: innerWidth,
     viewport: Math.round((document.querySelector('#viewport').offsetHeight / innerHeight) * 100),
-    button: Math.min(...[...document.querySelectorAll('button')].map((b) => b.offsetHeight)),
+    button: Math.min(...[...document.querySelectorAll('button:not([hidden])')].map((b) => b.offsetHeight)),
     rows: new Set([...document.querySelectorAll('#display button')].map((b) => Math.round(b.getBoundingClientRect().top))).size,
     overflow: [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
   }));
@@ -126,32 +131,36 @@ const DEVICES = { hp: [390, 844, 2], desktop: [1280, 800, 1] };
 // Small phones are the tight case for the 55% rule.
 const small = [[360, 640], [375, 667]];
 const jobs = [
-  ...ids.flatMap((id) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, id])),
+  ...bodies.slice(1).flatMap((body) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, 'standard', body])),
+  ...(onlyBodies ? ['standard'] : ids).flatMap((id) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, id])),
   // Bilah shows the A/B buttons, which makes it the fullest panel.
-  ...small.map(([w, h]) => [`kecil-${w}`, w, h, 1, 'bilah-a']),
+  ...(onlyBodies ? [] : small).map(([w, h]) => [`kecil-${w}`, w, h, 1, 'bilah-a']),
 ];
 // A few pages at a time: every page renders WebGL on the CPU.
 const sizes = [];
 const queue = [
   ...jobs.map((job, i) => async () => { sizes[i] = await capture(...job); }),
-  ...Object.entries(REFERENCES).flatMap(([kit, name]) => fs.readdirSync('referensi').filter((f) => name.test(f)).map((f) => () => captureReference(kit, f))),
+  ...(onlyBodies ? [] : [...Object.entries(REFERENCES).flatMap(([kit, name]) => fs.readdirSync('referensi').filter((f) => name.test(f)).map((f) => () => captureReference(kit, f))),
   () => captureTest('uji-hp', 390, 844, 2),
-  () => captureTest('uji-semua', 1400, 940, 1),
+  () => captureTest('uji-semua', 1400, 940, 1)]),
 ];
 await Promise.all(Array.from({ length: Math.max(2, Math.floor(os.cpus().length / 2)) }, async () => {
   while (queue.length) await queue.shift()();
 }));
-jobs.forEach(([name, w, h, , kit], i) => {
+jobs.forEach(([name, w, h, , kit, body], i) => {
   const s = sizes[i];
-  if (kit === 'bilah-a') console.log(`${name} ${w}x${h}: viewport ${s.viewport}% (${s.accessory}% in the accessory tab), smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
+  if (kit === 'bilah-a' || body) console.log(`${name} ${body ?? bodies[0]} ${w}x${h}: viewport ${s.viewport}% (accessory tab: ${s.accessory ? `${s.accessory}%` : 'hidden'}), smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
 });
 const sizeOf = (name) => sizes[jobs.findIndex((j) => j[0] === name)];
 
 const main = ['3d-depan', '3d-samping', '3d-belakang'];
+const rows = bodies.map((b, i) => (i ? `${b}-standard` : 'standard'));
 await Promise.all([
-  sheet('banding-hp.png', 'hp', ids, main, 1170, sizeOf('hp')),
+  sheet('bodi-hp.png', 'hp', rows, ['3d-depan', 'samping', '3d-belakang'], 1170, sizeOf('hp')),
+  sheet('bodi-desktop.png', 'desktop', rows, ['3d-depan', 'samping', '3d-belakang'], 2400, sizeOf('desktop')),
+  ...(onlyBodies ? [] : [sheet('banding-hp.png', 'hp', ids, main, 1170, sizeOf('hp')),
   sheet('banding-desktop.png', 'desktop', ids, main, 1920, sizeOf('desktop')),
-  ...ids.map((id) => sheet(`kit-${id}.png`, 'desktop', [id], main, 2400, sizeOf('desktop'))),
+  ...ids.map((id) => sheet(`kit-${id}.png`, 'desktop', [id], main, 2400, sizeOf('desktop')))]),
 ]);
 for (const f of fs.readdirSync('shots')) if (f.startsWith('kecil-')) fs.rmSync(`shots/${f}`);
 await browser.close();

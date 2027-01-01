@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mesh } from '../viewport/materials.js';
 
-export function buildWheel(d, x, side) {
+export function buildWheel(d, x, side, { spokes = 5, splitSpokes = true } = {}) {
   const g = new THREE.Group();
   const r = d.wheelRadius;
   const w = d.wheelWidth;
@@ -18,20 +18,20 @@ export function buildWheel(d, x, side) {
     lathe([[0.001, -0.3], [0.7, -0.3]], 'trim'),
     lathe([[0.001, 0.37], [0.09, 0.37], [0.15, 0.31], [0.17, 0.1]], 'rim'),
   );
-  // Five split spokes, each a tapered bar from hub to rim.
-  for (let i = 0; i < 5; i++) {
-    for (const k of [-1, 1]) {
+  // Single or split spokes, each a tapered bar from hub to rim.
+  for (let i = 0; i < spokes; i++) {
+    for (const k of splitSpokes ? [-1, 1] : [0]) {
       const geo = new THREE.BoxGeometry(1, 1, 1);
       const p = geo.attributes.position;
       for (let v = 0; v < p.count; v++) {
         const t = p.getY(v) + 0.5; // 0 = hub, 1 = rim
-        const wide = (t ? 0.06 : 0.07) * r;
+        const wide = (t ? 0.06 : 0.07) * r * (splitSpokes ? 1 : 1.9);
         const centre = k * (t ? 0.13 : 0.045) * r;
         p.setXYZ(v, p.getX(v) * wide + centre, (0.1 + 0.6 * t) * r, side * w * (0.34 + 0.07 * t + p.getZ(v) * 0.12));
       }
       geo.computeVertexNormals();
       const spoke = mesh(geo, 'rim');
-      spoke.rotation.z = (i / 5) * Math.PI * 2;
+      spoke.rotation.z = (i / spokes) * Math.PI * 2;
       g.add(spoke);
     }
   }

@@ -1,5 +1,5 @@
 // Resolve the design limits for one car. Every value is an ASSUMPTION kept in
-// src/data/limits.json; a car may override any of them with its own "limits" block.
+// src/data/limits.json; cars.json overrides them per car in its "limits" block.
 export function resolveLimits(defaults, car) {
   const out = {};
   for (const [key, entry] of Object.entries(defaults)) {

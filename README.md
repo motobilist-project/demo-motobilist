@@ -18,6 +18,10 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run check     # semua kit di semua mobil: batas desain, segitiga, celah, ruang roda, katalog
     npm run check -- coupe-01 campuran   # hanya kombinasi campuran dan sambungan alur WARISAN
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
+    npm run shots -- bodi   # hanya part Standar di ketiga bodi
+
+Bodi lain: tambahkan `?mobil=hatchback` atau `?mobil=suv` di alamat. Untuk sementara kedua bodi
+ini baru punya part Standar.
 
 Uji tanpa label: buka alamat yang sama dengan `?uji=1`. Paling banyak lima varian per bagian, urutan
 diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false` di `src/data/parts.json`. Ada mode siluet, dan jawabannya di tombol paling bawah.
@@ -25,8 +29,10 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 ## Struktur
 
 - `src/data/cars.json`: dimensi, bentuk, dan tinggi garis sambungan tiap mobil.
-- `src/data/limits.json`: batas desain. Semua nilainya ASUMSI, bukan batas hukum. Ubah di sini,
-  atau timpa per mobil dengan blok `"limits": { "minGroundClearance": 0.16 }` di `cars.json`.
+  Semua angkanya ASUMSI. Blok `limits` di sini berisi batas desain mobil itu, juga ASUMSI dan
+  bukan batas hukum.
+- `src/data/limits.json`: nilai cadangan kalau sebuah mobil tidak punya batas sendiri, dan batas
+  jumlah segitiga.
 - `src/body/surface.js`: fungsi permukaan bodi. Bodi dan semua kit memakai fungsi yang sama.
 - `src/body/body.js`: bagian tetap (bodi, lampu, kabin, spion, roda).
 - `src/kits/anchors.js`: anchor per slot, lebar dan tingginya dihitung dari permukaan bodi.

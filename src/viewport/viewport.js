@@ -88,17 +88,21 @@ export function createViewport(container) {
     return () => { if (running.delete(a)) step(1); };
   }
 
+  // The framing was tuned on a 4.40 x 1.80 x 1.29 m car; other sizes shift it by the difference.
+  let more = { length: 0, width: 0, height: 0 };
   let currentView = 'persp';
   let focus = 'front_bumper';
   let stopCamera = () => {};
   function setView(name, smooth = false) {
     stopCamera();
     currentView = name;
-    const target = new THREE.Vector3(0, 0.62, 0);
+    const target = new THREE.Vector3(0, 0.62 + more.height / 2, 0);
     // Pull back far enough for the car to fit, including on portrait screens.
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const halfWidth = { persp: focus === 'side_skirt' ? 2.45 : 2.3, front: 1.25, rear: 1.25, side: 2.5, top: camera.aspect < 1 ? 1.3 : 2.5 }[name];
-    const halfHeight = name === 'top' ? (camera.aspect < 1 ? 2.5 : 1.3) : 1.2;
+    const along = 2.5 + more.length / 2;
+    const across = 1.25 + more.width / 2;
+    const halfWidth = { persp: along - (focus === 'side_skirt' ? 0.05 : 0.2), front: across, rear: across, side: along, top: camera.aspect < 1 ? across + 0.05 : along }[name];
+    const halfHeight = name === 'top' ? (camera.aspect < 1 ? along : across + 0.05) : 1.2 + more.height / 2;
     const dist = Math.max(halfWidth / (tan * camera.aspect), halfHeight / tan) + 1;
     // On a portrait screen, turn the top view so the car runs vertically.
     const dir = name === 'top' && camera.aspect < 1
@@ -155,6 +159,10 @@ export function createViewport(container) {
     scene,
     render,
     animate,
+    setCar(length, width, height) {
+      more = { length: length - 4.4, width: width - 1.8, height: height - 1.29 };
+      if (!userMoved) setView(currentView);
+    },
     setFocus(slot) {
       focus = slot;
     },

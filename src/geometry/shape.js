@@ -1,5 +1,19 @@
 import { lerp } from './curve.js';
 
+// Move a closed flat outline outwards by d.
+export function grow(loop, d) {
+  const turn = Math.sign(loop.reduce((s, p, i) => {
+    const q = loop[(i + 1) % loop.length];
+    return s + p[0] * q[1] - q[0] * p[1];
+  }, 0));
+  return loop.map((p, i) => {
+    const a = loop[(i + loop.length - 1) % loop.length];
+    const b = loop[(i + 1) % loop.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] + (turn * d * (b[1] - a[1])) / l, p[1] - (turn * d * (b[0] - a[0])) / l];
+  });
+}
+
 // Round the corners of a flat outline. radius may be a number or one value per corner.
 export function rounded(points, radius, steps = 5) {
   return points.flatMap((p, i) => {

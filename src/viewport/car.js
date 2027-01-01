@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import limitsData from '../data/limits.json' with { type: 'json' };
 import { buildBody } from '../body/body.js';
+import { archTrim } from '../body/overfender.js';
 import { createSurface } from '../body/surface.js';
 import { resolveAnchors } from '../kits/anchors.js';
 import { accessories } from '../kits/accessories.js';
@@ -8,8 +9,15 @@ import { kits, SLOTS } from '../kits/index.js';
 import { resolveLimits } from '../kits/limits.js';
 import { applyShading, disposeGeometry } from './materials.js';
 
+// The width in cars.json includes the factory overfenders; the panels are that much narrower.
+function bodyOf(data) {
+  const t = data.overfender?.thickness ?? 0;
+  return { ...data, style: data.style ?? {}, dimensions: { ...data.dimensions, width: data.dimensions.width - 2 * t } };
+}
+
 // A car = fixed body + one swappable part per slot + any number of accessories.
-export function createCar(car) {
+export function createCar(data) {
+  const car = bodyOf(data);
   const surface = createSurface(car);
   const limits = resolveLimits(limitsData, car);
   const anchors = resolveAnchors(surface, car, limits);
@@ -49,6 +57,7 @@ export function createCar(car) {
     setPart(slot, kit) {
       if (mounted[slot]?.userData.kit === kit) return null;
       const next = kits[kit][slot](anchors[slot]);
+      if (car.overfender) next.add(...archTrim(surface, anchors, car, slot));
       const old = mounted[slot];
       if (old) remove(old);
       Object.assign(next.userData, { slot, kit });

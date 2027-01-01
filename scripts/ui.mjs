@@ -1,0 +1,239 @@
+// Interface checks on the production build, at phone size. Usage: npm run ui
+// Body and kit switching, accessories that wait, memory, idle rendering and layout.
+import assert from 'node:assert';
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+
+const server = await preview({ preview: { port: 4189, strictPort: false }, logLevel: 'error' });
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const errors = [];
+let failed = 0;
+const test = async (name, fn) => {
+  try {
+    const note = await fn();
+    console.log(`ok    ${name}${note ? `: ${note}` : ''}`);
+  } catch (e) {
+    failed++;
+    console.log(`GAGAL ${name}: ${e.message.split('\n').slice(0, 4).join(' ')}`);
+  }
+};
+
+// Counts live WebGL objects and draw calls from outside, so the app needs no test code.
+const spy = () => {
+  window.gl = { Buffer: 0, Texture: 0, Program: 0, VertexArray: 0, draws: 0 };
+  const P = WebGL2RenderingContext.prototype;
+  for (const k of ['Buffer', 'Texture', 'Program', 'VertexArray']) {
+    const [make, drop] = [P[`create${k}`], P[`delete${k}`]];
+    P[`create${k}`] = function create() { window.gl[k]++; return make.call(this); };
+    P[`delete${k}`] = function remove(o) { if (o) window.gl[k]--; return drop.call(this, o); };
+  }
+  for (const k of ['drawElements', 'drawArrays']) {
+    const draw = P[k];
+    P[k] = function count(...a) { window.gl.draws++; return draw.apply(this, a); };
+  }
+};
+async function open(query = '', options = {}) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, reducedMotion: 'reduce', ...options });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(spy);
+  await page.goto(url + query);
+  await page.waitForSelector('#variants button, #uji');
+  return page;
+}
+const tools = (page) => ({
+  key: (k) => page.tap(`[data-key=${k}]`),
+  slot: (s) => page.tap(`[data-slot=${s}]`),
+  tabs: () => page.$$eval('#slots small', (b) => b.map((x) => x.textContent).join()),
+  fitted: () => page.$$eval('#variants [aria-pressed=true]', (b) => b.map((x) => x.dataset.key.replace('accessory-', '')).join()),
+  pressed: (k) => page.getAttribute(`[data-key=${k}]`, 'aria-pressed'),
+  settle: () => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); })),
+});
+
+async function switching() {
+  const page = await open();
+  const { key, slot, tabs, fitted, pressed } = tools(page);
+  await test('kit tetap saat ganti bodi', async () => {
+    await key('family-bilah');
+    await slot('side_skirt');
+    await key('family-warisan');
+    for (const body of ['suv', 'hatchback', 'coupe']) {
+      await key(`body-${body}`);
+      assert.equal(await tabs(), 'Bilah A,Warisan A,Standar,Tidak ada');
+      assert.equal(await pressed(`body-${body}`), 'true');
+    }
+  });
+  await test('spoiler bibir menunggu di SUV, kembali di coupe', async () => {
+    await slot('accessory');
+    await key('accessory-lip-spoiler');
+    await key('accessory-canard');
+    await key('body-suv');
+    assert.equal(await fitted(), 'canard');
+    assert((await page.innerText('.note')).includes('Bodi ini tidak punya bibir bagasi (menunggu)'));
+    assert(await page.isDisabled('[data-key=accessory-lip-spoiler]'));
+    await key('body-coupe');
+    assert.equal(await fitted(), 'canard,lip-spoiler');
+  });
+  await test('ujung knalpot ditolak dengan alasan, kembali setelah ganti bumper', async () => {
+    await key('accessory-exhaust-tip');
+    await slot('rear_bumper');
+    await key('family-bilah');
+    await slot('accessory');
+    assert.equal(await fitted(), 'canard,lip-spoiler');
+    assert((await page.innerText('.note')).includes('Bumper ini sudah punya knalpot'));
+    await slot('rear_bumper');
+    await key('family-jalan');
+    await slot('accessory');
+    assert.equal(await fitted(), 'canard,lip-spoiler,exhaust-tip');
+  });
+  await test('full kit dan reset di SUV', async () => {
+    await key('body-suv');
+    await slot('front_bumper');
+    await key('family-lintasan');
+    await key('version-B');
+    await key('full');
+    assert.equal(await pressed('full'), 'true');
+    await key('reset');
+    await key('body-coupe');
+    assert.equal(await tabs(), 'Standar,Standar,Standar,Tidak ada');
+  });
+  await test('wireframe dan sudut pandang bertahan saat ganti bodi', async () => {
+    await page.tap('#wire');
+    await page.tap('[data-view=side]');
+    await key('body-hatchback');
+    assert.equal(await page.getAttribute('[data-view=side]', 'aria-pressed'), 'true');
+    assert.equal(await page.getAttribute('#wire', 'aria-pressed'), 'true');
+  });
+  await page.close();
+}
+
+// The same scene before and after many swaps must use the same number of WebGL objects.
+async function memory(motion) {
+  const page = await open('', { reducedMotion: motion });
+  const { settle } = tools(page);
+  const cycle = (rounds) => page.evaluate(async (n) => {
+    const press = (k) => document.querySelector(`[data-key=${k}]`).click();
+    const tab = (s) => document.querySelector(`[data-slot=${s}]`).click();
+    const frame = () => new Promise(requestAnimationFrame);
+    let swaps = 0;
+    for (let i = 0; i < n; i++) {
+      for (const body of ['suv', 'hatchback', 'coupe']) {
+        press(`body-${body}`);
+        for (const family of ['jalan', 'lintasan', 'bilah', 'warisan']) {
+          tab('front_bumper');
+          press(`family-${family}`);
+          press('version-B');
+          press('full');
+          tab('accessory');
+          for (const b of document.querySelectorAll('#variants button:not(:disabled)[aria-pressed=false]')) press(b.dataset.key);
+          await frame();
+          swaps++;
+        }
+      }
+      press('reset');
+      tab('front_bumper');
+      await frame();
+    }
+    return swaps;
+  }, rounds);
+  const count = async () => {
+    await page.waitForTimeout(motion === 'reduce' ? 50 : 900);
+    await settle();
+    return page.evaluate(() => { const { draws, ...rest } = window.gl; return rest; });
+  };
+  await test(`memori tetap setelah ganti bodi dan part berulang (${motion === 'reduce' ? 'tanpa' : 'dengan'} animasi)`, async () => {
+    await cycle(1); // first round loads every shader once
+    const before = await count();
+    const swaps = await cycle(motion === 'reduce' ? 4 : 2);
+    const after = await count();
+    assert.deepEqual(after, before);
+    return `${swaps} full kit, buffer ${after.Buffer}, tekstur ${after.Texture}, program ${after.Program}`;
+  });
+  await test(`diam = tidak render (${motion === 'reduce' ? 'tanpa' : 'dengan'} animasi)`, async () => {
+    const draws = await page.evaluate(async () => {
+      const from = window.gl.draws;
+      await new Promise((done) => { setTimeout(done, 700); });
+      return window.gl.draws - from;
+    });
+    assert.equal(draws, 0);
+  });
+  await page.close();
+}
+
+// Time the page is blocked by a tap, on a processor slowed down six times.
+async function speed() {
+  const page = await open();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await test('lama ganti (prosesor 6x lebih lambat, perkiraan HP murah)', async () => {
+    const times = await page.evaluate(() => {
+      const run = (k) => { const t = performance.now(); document.querySelector(`[data-key=${k}]`).click(); return Math.round(performance.now() - t); };
+      const body = ['suv', 'hatchback', 'coupe', 'suv', 'hatchback', 'coupe'].map((b) => run(`body-${b}`));
+      const part = ['jalan', 'lintasan', 'bilah', 'warisan'].map((f) => run(`family-${f}`));
+      return { body: Math.max(...body.slice(3)), part: Math.max(...part) };
+    });
+    assert(times.part < 1000, `ganti part ${times.part} ms`);
+    return `bodi ${times.body} ms, satu bumper ${times.part} ms`;
+  });
+  await page.close();
+}
+
+async function layout([width, height]) {
+  const page = await open('', { viewport: { width, height } });
+  const { key, slot } = tools(page);
+  const measure = () => page.evaluate(() => ({
+    view: (document.querySelector('#viewport').offsetHeight / innerHeight) * 100,
+    button: Math.min(...[...document.querySelectorAll('button')].map((b) => b.offsetHeight)),
+    wide: Math.max(0, ...[document.documentElement, ...document.querySelectorAll('header, footer, #variants, #actions, .group')].map((e) => e.scrollWidth - e.clientWidth)),
+    cut: [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
+    note: [...document.querySelectorAll('#label, #label small')].every((e) => e.getBoundingClientRect().width > 0),
+  }));
+  await test(`tata letak ${width}x${height}`, async () => {
+    const seen = [];
+    await key('family-lintasan');
+    await key('version-B');
+    await key('full');
+    seen.push(await measure());
+    await slot('accessory');
+    seen.push(await measure());
+    // Longest note: two accessories waiting at once.
+    await key('accessory-exhaust-tip');
+    await slot('rear_bumper');
+    await key('family-bilah');
+    await key('body-suv');
+    await slot('accessory');
+    seen.push(await measure());
+    await page.screenshot({ path: `shots/ui-${width}.png` });
+    const view = Math.min(...seen.map((s) => s.view));
+    assert(view >= 55, `viewport ${view.toFixed(1)}%`);
+    assert(seen.every((s) => s.button >= 36), 'tombol di bawah 36 px');
+    assert(seen.every((s) => !s.wide && !s.cut.length), `melebar ${JSON.stringify(seen.map((s) => [s.wide, s.cut]))}`);
+    assert(seen.every((s) => s.note), 'catatan hilang');
+    return `viewport ${seen.map((s) => `${s.view.toFixed(0)}%`).join(' / ')}, tombol terkecil ${Math.min(...seen.map((s) => s.button))} px`;
+  });
+  await page.close();
+}
+
+async function address() {
+  await test('alamat ?mobil dan ?uji per bodi', async () => {
+    const page = await open('?mobil=hatchback');
+    assert.equal(await tools(page).pressed('body-hatchback'), 'true');
+    await page.close();
+    for (const [query, name] of [['?uji=1', 'Coupe'], ['?uji=1&mobil=hatchback', 'Hatchback'], ['?uji=1&mobil=suv', 'SUV']]) {
+      const quiz = await open(query);
+      await quiz.waitForSelector('[data-ready=solid]');
+      assert((await quiz.innerText('header')).includes(name));
+      assert.deepEqual(await quiz.$$eval('.strip', (r) => r.map((x) => x.querySelectorAll('figure').length)), [5, 5, 5]);
+      assert(!/jalan|lintasan|bilah|warisan/i.test(await quiz.content()), 'nama kit bocor');
+      await quiz.close();
+    }
+  });
+}
+
+await Promise.all([switching(), memory('reduce'), memory('no-preference'), address(), ...[[360, 640], [375, 667], [390, 844]].map(layout)]);
+await speed(); // alone, so nothing else uses the processor
+await browser.close();
+await server.close();
+if (errors.length) console.log('GAGAL error di halaman:', errors.slice(0, 5));
+console.log(failed || errors.length ? `\n${failed} tes gagal` : '\nSemua tes UI lolos');
+process.exit(failed || errors.length ? 1 : 0);

@@ -12,11 +12,11 @@ const viewport = createViewport($('viewport'));
 let car;
 let model;
 // Put a body on the floor. Only one exists at a time, so switching never piles up geometry.
-function placeCar(next) {
+function placeCar(next, parts) {
   if (model) for (const part of installed()) stopInstall(part);
   model?.dispose();
   car = next;
-  model = createCar(car);
+  model = createCar(car, parts);
   viewport.scene.add(model.root);
   viewport.setCar(car.dimensions.length, car.dimensions.width, car.shape.cabin.height);
 }
@@ -66,11 +66,8 @@ bodies.append(...cars.map((c) => button(c.name, {
 })));
 function chooseBody(next) {
   const wanted = [...model.wanted];
-  placeCar(next);
-  for (const slot of SLOTS) {
-    if (!fits(partOf(slot, selected[slot]))) selected[slot] = 'standard';
-    model.setPart(slot, selected[slot]);
-  }
+  for (const slot of SLOTS) if (!partOf(slot, selected[slot]).compatibility.includes(next.bodyType)) selected[slot] = 'standard';
+  placeCar(next, selected);
   for (const id of wanted) model.setAccessory(id, true);
   if (wire.getAttribute('aria-pressed') === 'true') model.setMode('wire');
   for (const b of bodies.children) b.setAttribute('aria-pressed', String(b.dataset.key === `body-${car.bodyType}`));
@@ -139,9 +136,9 @@ function renderAccessories() {
   }));
   const note = document.createElement('p');
   note.className = 'note';
-  // An accessory chosen earlier that has to wait says so.
-  note.textContent = extras.filter((p) => !model.fitted[p.id] && reasonFor(p))
-    .map((p) => `${p.name}: ${reasonFor(p)}${model.wanted.has(p.id) ? ', dipasang lagi kalau cocok' : ''}.`).join(' ');
+  const refused = extras.filter((p) => !model.fitted[p.id] && reasonFor(p));
+  // Accessories chosen earlier that have to wait say so, in few words: small phones have no room.
+  note.textContent = refused.map((p) => `${p.name}: ${reasonFor(p)}${model.wanted.has(p.id) ? ' (menunggu)' : ''}.`).join(' ');
   actions.replaceChildren(note, resetButton());
 }
 const resetButton = () => button('Reset ke standar', { key: 'reset', disabled: isFull('standard'), onClick: () => fullKit('standard') });

@@ -16,7 +16,8 @@ function bodyOf(data) {
 }
 
 // A car = fixed body + one swappable part per slot + any number of accessories.
-export function createCar(data) {
+// `parts` = kit per slot to start with; slots left out get the standard part.
+export function createCar(data, parts = {}) {
   const car = bodyOf(data);
   const surface = createSurface(car);
   const limits = resolveLimits(limitsData, car);
@@ -87,6 +88,6 @@ export function createCar(data) {
       disposeGeometry(root);
     },
   };
-  for (const slot of SLOTS) api.setPart(slot, 'standard');
+  for (const slot of SLOTS) api.setPart(slot, parts[slot] ?? 'standard');
   return api;
 }

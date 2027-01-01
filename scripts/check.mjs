@@ -1,6 +1,6 @@
 // Geometry checks for every kit part on every car. Usage: npm run check [-- car-id [family]]
-// Use "campuran" as the family for mixed kits with all accessories and the WARISAN groove
-// heights, "aksesori" for every accessory on every kit.
+// Use "campuran" as the family for mixed kits with all accessories, "alur" for the WARISAN
+// groove heights, "aksesori" for every accessory on every kit.
 // Every car and kit family runs in its own process, a few at a time, to keep the run short.
 // Also runs on made-up extreme cars, so an anchor mistake shows up before new bodies exist.
 import { spawn } from 'node:child_process';
@@ -72,7 +72,7 @@ function checkCatalog() {
 const all = [...cars, ...stress];
 const [only, onlyFamily] = process.argv.slice(2);
 if (!only) {
-  const jobs = all.flatMap((car) => [...kitsFor(car), ...(kitsFor(car).length === Object.keys(kits).length ? ['campuran', 'aksesori'] : [])].map((family) => [car.id, family]));
+  const jobs = all.flatMap((car) => [...kitsFor(car), ...(kitsFor(car).length === Object.keys(kits).length ? ['campuran-0', 'campuran-1', 'campuran-2', 'campuran-3', 'alur', 'aksesori'] : [])].map((family) => [car.id, family]));
   const run = (args) => new Promise((done) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args]);
     let text = '';
@@ -122,14 +122,16 @@ const vertices = (root, fn) => root.traverse((o) => {
 function distanceTo(root, point, max = 0.1) {
   let best = Infinity;
   const tri = new THREE.Triangle();
+  const boxes = new THREE.Box3();
   const c = new THREE.Vector3();
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
-    if (o.geometry.boundingBox.distanceToPoint(point) > max) return;
+    if (boxes.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).distanceToPoint(point) > max) return;
     const g = o.geometry;
     for (let i = 0; i < g.index.count; i += 3) {
       tri.setFromAttributeAndIndices(g.attributes.position, g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2));
+      for (const q of [tri.a, tri.b, tri.c]) q.applyMatrix4(o.matrixWorld);
       best = Math.min(best, tri.closestPointToPoint(point, c).distanceTo(point));
     }
   });
@@ -196,16 +198,155 @@ function checkSolid(model, label) {
   report(!open, `${label}: ${open} dari ${rays} sinar tembus${worst ? ` (contoh dekat ${worst.toArray().map((v) => v.toFixed(2))})` : ''}`);
 }
 
-// Families can be mixed freely. Size and wheel clearance are checked per part, so a mix only
-// has to prove that neighbours stay out of each other's zone and that nothing opens up.
+// Two visible surfaces closer than this flicker on screen (z-fighting), because the depth
+// buffer cannot tell them apart any more when the camera is far away.
+const FLICKER = 0.0003;
+// Level rays from outside plus rays from above: the first two surfaces hit must be clearly
+// apart. Surfaces may cross, so only neighbouring rays that agree count as a problem. Rays of
+// one row lie in one plane, so each row is solved exactly in 2D on a slice through the car.
+function checkFlicker(model, label) {
+  const { surface } = model;
+  model.root.updateMatrixWorld(true);
+  const tris = [];
+  model.root.traverse((o) => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position;
+    const pts = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+    const n = o.geometry.index?.count ?? p.count;
+    const at = (i) => pts[o.geometry.index ? o.geometry.index.getX(i) : i];
+    for (let i = 0; i < n; i += 3) {
+      const t = [at(i), at(i + 1), at(i + 2)];
+      tris.push({ t, o, normal: t[1].clone().sub(t[0]).cross(t[2].clone().sub(t[0])).normalize() });
+    }
+  });
+  const where = [];
+  let rays = 0;
+  // axis = direction across the slice, [u, v] = the two directions inside it.
+  const row = (axis, value, [u, v], n, line) => {
+    const cuts = [];
+    for (const { t, o, normal } of tris) {
+      const hit = [];
+      for (let i = 0; i < 3; i++) {
+        const [p, q] = [t[i], t[(i + 1) % 3]];
+        if (p[axis] < value !== q[axis] < value) {
+          const k = (value - p[axis]) / (q[axis] - p[axis]);
+          hit.push(p[u] + (q[u] - p[u]) * k, p[v] + (q[v] - p[v]) * k);
+        }
+      }
+      if (hit.length === 4) cuts.push({ hit, o, normal });
+    }
+    let last = null;
+    for (let i = 0; i < n; i++) {
+      const [from, to] = line((i + 0.5) / n);
+      const length = from.distanceTo(to);
+      const dir = to.clone().sub(from).divideScalar(length);
+      rays++;
+      const near = [{ at: Infinity }, { at: Infinity }];
+      for (const { hit: [x0, z0, x1, z1], o, normal } of cuts) {
+        const s0 = dir[u] * (z0 - from[v]) - dir[v] * (x0 - from[u]);
+        const s1 = dir[u] * (z1 - from[v]) - dir[v] * (x1 - from[u]);
+        if (s0 < 0 === s1 < 0 || normal.dot(dir) > -0.15) continue; // missed, or seen from behind
+        const k = s0 / (s0 - s1);
+        const at = (x0 + (x1 - x0) * k - from[u]) * dir[u] + (z0 + (z1 - z0) * k - from[v]) * dir[v];
+        if (at < 0 || at > length) continue;
+        if (at < near[0].at) { near[1] = near[0]; near[0] = { at, o }; } else if (at < near[1].at) near[1] = { at, o };
+      }
+      const [p, q] = near;
+      const pair = q.o && p.o !== q.o && p.o.material !== q.o.material && q.at - p.at < FLICKER ? `${p.o.parent.name}/${q.o.parent.name}` : null;
+      if (pair && pair === last) where.push(`${pair} dekat ${to.toArray().map((c) => c.toFixed(2))}`);
+      last = pair;
+    }
+  };
+  for (let y = surface.base - 0.05; y < surface.hl * 0.5; y += 0.0217) {
+    row('y', y, ['x', 'z'], 320, (t) => {
+      const s = surface.S * (2 * t - 1);
+      const level = (out) => new THREE.Vector3(...surface.wall.point(s, y, out)).setY(y);
+      return [level(0.3), level(-0.12)];
+    });
+  }
+  for (let z = 0.0413; z < 0.8; z += 0.0437) {
+    row('z', z, ['x', 'y'], 200, (t) => {
+      const x = surface.hl * (1 - 2 * t) * 0.97;
+      return [new THREE.Vector3(x, 2.5, z), new THREE.Vector3(x, 0.6, z)];
+    });
+  }
+  report(!where.length, `${label}: ${where.length} dari ${rays} titik berisiko berkedip${where.length ? ` (${[...new Set(where)].slice(0, 3).join('; ')})` : ''}`);
+}
+
+// Seen from the side, every wheel must be free: no panel in front of it.
+function checkWheels(model, d, label) {
+  const ray = new THREE.Raycaster();
+  model.root.updateMatrixWorld(true);
+  const wheels = model.root.getObjectByName('wheels');
+  const inWheels = (o) => { for (let p = o; p; p = p.parent) if (p === wheels) return true; return false; };
+  let covered = 0;
+  for (const ax of [1, -1]) for (const side of [1, -1]) for (const q of [0.5, 0.8, 0.96]) for (let i = 0; i < 24; i++) {
+    const t = (i / 24) * 2 * Math.PI;
+    ray.set(new THREE.Vector3(ax * model.surface.axle + Math.cos(t) * q * d.wheelRadius, d.wheelRadius * (1 + Math.sin(t) * q), side * 3), new THREE.Vector3(0, 0, -side));
+    const hit = ray.intersectObject(model.root, true)[0];
+    if (!hit || !inWheels(hit.object)) covered++;
+  }
+  report(!covered, `${label}: ${covered} dari 288 titik roda tertutup`);
+}
+
+// Every piece of a kit part must touch something else on the car.
+function checkLoose(model, part, label) {
+  model.root.updateMatrixWorld(true);
+  const others = model.root.children.filter((c) => c.name !== 'wheels');
+  let worst = 0;
+  let which = '';
+  part.children.forEach((m, index) => {
+    const rest = others.flatMap((c) => (c === part ? part.children.filter((o) => o !== m) : [c]));
+    let near = Infinity;
+    const seen = new Set();
+    const test = (v) => {
+      const key = v.toArray().map((c) => c.toFixed(3)).join();
+      if (near < 0.004 || seen.has(key)) return;
+      seen.add(key);
+      for (const r of rest) if (near >= 0.004) near = Math.min(near, distanceTo(r, v, 0.03));
+    };
+    vertices(m, test);
+    // Pieces may run through each other without a corner nearby, so walk along the edges too.
+    const pts = [];
+    if (near >= 0.004) vertices(m, (v) => pts.push(v.clone()));
+    const ix = m.geometry.index;
+    for (let i = 0; near >= 0.004 && ix && i < ix.count; i++) {
+      const [p, q] = [pts[ix.getX(i)], pts[ix.getX(i % 3 === 2 ? i - 2 : i + 1)]];
+      const n = Math.ceil(p.distanceTo(q) / 0.006);
+      for (let k = 1; k < n; k++) test(p.clone().lerp(q, k / n));
+    }
+    if (near > worst) { worst = near; which = `${m.userData.material} #${index}`; }
+  });
+  report(worst <= 0.012, `${label}: jarak bagian terjauh ke sekitarnya ${(worst * 1000).toFixed(1)} mm (${which})`);
+}
+
+// Whole car with everything on it, against the limits of this car.
+function checkSize(model, d, label) {
+  const { limits: L, surface } = model;
+  const box = new THREE.Box3();
+  for (const c of model.root.children) if (!['wheels', 'mirrors'].includes(c.name)) box.expandByObject(c, true);
+  const e = 1e-3;
+  const over = [
+    [box.max.x - surface.hl, L.maxExtraFront, 'depan'], [-box.min.x - surface.hl, L.maxExtraRear, 'belakang'],
+    [Math.max(box.max.z, -box.min.z) - d.width / 2, L.maxExtraSide, 'samping'],
+  ];
+  const bad = over.filter(([v, max]) => v > max + e).map(([v, , n]) => `${n} ${(v * 100).toFixed(1)} cm`);
+  if (box.min.y < L.minGroundClearance - e) bad.push(`clearance ${(box.min.y * 100).toFixed(1)} cm`);
+  report(!bad.length, `${label}: tambahan ${over.map(([v, , n]) => `${n} ${(Math.max(0, v) * 100).toFixed(1)}`).join(', ')} cm, clearance ${(box.min.y * 100).toFixed(1)} cm${bad.length ? ` -> lewat batas: ${bad.join(', ')}` : ''}`);
+}
+
+// Families can be mixed freely, so neighbours must stay out of each other's zone. Every mix
+// carries all accessories that fit.
+const PARTS = 4;
 const MIXES = [
   ['bilah-a', 'warisan-a', 'lintasan-b'], ['warisan-b', 'bilah-b', 'jalan-b'],
   ['lintasan-b', 'bilah-a', 'warisan-b'], ['jalan-b', 'lintasan-b', 'bilah-a'],
   ['standard', 'lintasan-a', 'jalan-b'], ['bilah-b', 'jalan-b', 'warisan-a'],
   ['warisan-a', 'jalan-a', 'lintasan-b'], ['lintasan-a', 'warisan-a', 'standard'],
 ];
-function checkMixes(model, car) {
-  for (const mix of MIXES) {
+function checkMixes(model, car, mixes) {
+  const d = car.dimensions;
+  for (const mix of mixes) {
     SLOTS.forEach((slot, i) => model.setPart(slot, mix[i]));
     for (const id of Object.keys(accessories)) model.setAccessory(id, true);
     model.root.updateMatrixWorld(true);
@@ -214,6 +355,9 @@ function checkMixes(model, car) {
     report(between > 0, `${mix.join(' + ')}: jarak antar part ${(between * 100).toFixed(1)} cm`);
     checkSolid(model, mix.join(' + '));
     if (car.overfender) checkOverfender(model, car, mix.join(' + '));
+    checkSize(model, d, mix.join(' + '));
+    checkWheels(model, d, mix.join(' + '));
+    checkFlicker(model, mix.join(' + '));
   }
   for (const id of Object.keys(accessories)) model.setAccessory(id, false);
 }
@@ -350,9 +494,11 @@ for (const car of selected) {
   console.log(`        total mobil ${triangles(model.root)} segitiga`);
 
   if (onlyFamily === 'aksesori') checkAccessories(model, d);
-  if (onlyFamily === 'campuran') {
-    checkMixes(model, car);
-    checkBelt(model);
+  if (onlyFamily === 'alur') checkBelt(model);
+  // "campuran" runs every mix; campuran-0, campuran-1, ... a quarter of them each.
+  if (onlyFamily?.startsWith('campuran')) {
+    const part = onlyFamily.split('-')[1];
+    checkMixes(model, car, MIXES.filter((_, i) => part === undefined || i % PARTS === Number(part)));
   }
   for (const family of kitsFor(car).filter((f) => !onlyFamily || f === onlyFamily)) {
     for (const slot of SLOTS) {
@@ -403,6 +549,9 @@ for (const car of selected) {
 
     checkSolid(model, family);
     if (car.overfender) checkOverfender(model, car, family);
+    checkWheels(model, d, family);
+    checkFlicker(model, family);
+    for (const slot of SLOTS) checkLoose(model, model.mounted[slot], `${family}/${slot}`);
   }
   // A part swapped in while wireframe is on must also be wireframe, and the old one freed.
   const old = model.mounted.front_bumper;

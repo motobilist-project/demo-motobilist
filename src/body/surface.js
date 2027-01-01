@@ -13,6 +13,20 @@ import { clamp, curve, gauss, lerp, segment, smoothCurve, smoothstep } from '../
 //               u runs along the roof. It equals x, except on an upright tailgate, where it
 //               keeps counting down the slope.
 
+// Remembers results of a pure lookup. Panels ask for the same position once per grid row.
+function memo(fn) {
+  let known = new Map();
+  return (x) => {
+    let v = known.get(x);
+    if (v === undefined) {
+      if (known.size > 4000) known = new Map();
+      v = fn(x);
+      known.set(x, v);
+    }
+    return v;
+  };
+}
+
 const SHOULDER = 0.05; // radius between wall and deck
 
 // Superellipse quarter used for the nose and tail in plan view.
@@ -96,11 +110,11 @@ export function createSurface(car) {
   }
   const S = ss[ss.length - 1];
 
-  const outline = (a) => {
+  const outline = memo((a) => {
     const i = segment(ss, a);
     const t = clamp((a - ss[i]) / (ss[i + 1] - ss[i]), 0, 1);
     return pts[i].map((v, k) => lerp(v, pts[i + 1][k], t));
-  };
+  });
 
   // Height of the shoulder line along the car.
   const shoulder = curve([
@@ -147,16 +161,20 @@ export function createSurface(car) {
   };
 
   // Outline lookups, all for the +Z side.
-  const sAtX = (x) => {
+  const xAt = (a) => {
+    const i = segment(ss, a);
+    return lerp(pts[i][0], pts[i + 1][0], clamp((a - ss[i]) / (ss[i + 1] - ss[i]), 0, 1));
+  };
+  const sAtX = memo((x) => {
     let lo = 0;
     let hi = S;
     for (let i = 0; i < 40; i++) {
       const m = (lo + hi) / 2;
-      if (outline(m)[0] > x) lo = m;
+      if (xAt(m) > x) lo = m;
       else hi = m;
     }
     return (lo + hi) / 2;
-  };
+  });
   const sAtZ = (z, rear = false) => {
     let lo = 0;
     let hi = S / 2;

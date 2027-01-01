@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../geometry/curve.js';
 import { panel, sweep } from '../geometry/panel.js';
+import { rounded } from '../geometry/shape.js';
 import { mesh } from '../viewport/materials.js';
 import { RIM } from './anchors.js';
 
@@ -28,8 +29,8 @@ export const bumperPoint = (anchor) => (z, f) => {
 
 // Inside of an opening: a floor at `depth` and side walls that start at `start`, where the
 // folded edge of the painted panel ends.
-export const recess = (chart, outline, depth, material = 'trim', start = 0.02) =>
-  mesh(panel(chart, outline, { out: -depth, rim: -Math.max(0, depth - start), grid: [0.1, 0.08] }), material);
+export const recess = (chart, outline, depth, material = 'trim', start = 0.02, base = () => 0) =>
+  mesh(panel(chart, outline, { out: (a, y) => base(a, y) - depth, rim: -Math.max(0, depth - start), grid: [0.1, 0.08] }), material);
 
 // Horizontal bar across an opening, as a raised strip on the chart.
 export function bar(chart, a0, a1, yFn, thickness, { out = 0, depth = 0.02, material = 'lens', n = 12 } = {}) {
@@ -67,17 +68,65 @@ export function rod(p, q, radius, material = 'rim') {
 }
 
 // Exhaust tip along the X axis, with a dark inside. `end` is the centre of the open end.
-export function exhaust(end, radius, length, dir) {
-  const g = new THREE.Group();
+// sides = 6 gives a hexagon, stretch widens it sideways (oval).
+export function exhaust(end, radius, length, dir, { sides = 28, stretch = 1 } = {}) {
   const lathe = (pts, material) => {
-    const m = mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r * radius, h)), 28), material);
+    let geo = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), sides);
+    if (sides < 12) {
+      // Crisp facets: every triangle gets its own normals.
+      geo = geo.toNonIndexed();
+      geo.computeVertexNormals();
+      geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i));
+    }
+    const m = mesh(geo, material);
     m.rotation.z = -dir * (Math.PI / 2);
+    m.scale.z = stretch;
     m.position.set(...end);
-    g.add(m);
+    return m;
   };
-  lathe([[1, -length], [1, -0.004], [0.96, 0], [0.86, 0], [0.82, -0.006], [0.82, -0.05]], 'rim');
-  lathe([[0.82, -0.05], [0.001, -0.05]], 'trim');
-  return g;
+  const r = radius;
+  const wall = 0.008;
+  return [
+    lathe([[r, -length], [r, -0.004], [r - 0.002, 0], [r - wall, 0], [r - wall - 0.002, -0.006], [r - wall - 0.002, -0.05]], 'rim'),
+    lathe([[r - wall - 0.002, -0.05], [0.0005, -0.05]], 'trim'),
+  ];
+}
+
+// Outline given in metres as seen from straight ahead, [z, y]. Long edges are subdivided so
+// they stay straight to the eye after wrapping around the bumper.
+export function facing(anchor, loop, step = 0.05) {
+  return loop.flatMap(([z0, y0], i) => {
+    const [z1, y1] = loop[(i + 1) % loop.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(z1 - z0, y1 - y0) / step));
+    return Array.from({ length: n }, (_, k) => {
+      const z = lerp(z0, z1, k / n);
+      return [Math.sign(z) * anchor.aAtZ(Math.abs(z)), lerp(y0, y1, k / n)];
+    });
+  });
+}
+
+// Shared belt: three parallel grooves from a0 to a1, as holes for the panel plus their floors.
+// `base` is the sculpted offset of the panel the grooves are cut into.
+const BELT_DEPTH = 0.012;
+export function belt(anchor, chart, spans, base = () => 0) {
+  const { heights, width } = anchor.belt;
+  const holes = spans.flatMap(([a0, a1]) => heights.map((y) =>
+    rounded([[a0, y - width / 2], [a1, y - width / 2], [a1, y + width / 2], [a0, y + width / 2]], 0.006, 2)));
+  const floors = holes.map((h) => mesh(panel(chart, h, { out: (a, y) => base(a, y) - BELT_DEPTH, grid: [0.08, 0.1] }), 'trim', 'belt'));
+  return { holes, floors, depth: BELT_DEPTH };
+}
+
+// Soft rectangular opening [a0, a1] x [y0, y1] that the belt grooves run into, as one outline.
+// left / right = where the grooves end on that side, or null for none.
+export function beltOpening(anchor, [a0, a1], [y0, y1], radius, left, right) {
+  const { heights, width } = anchor.belt;
+  const teeth = (a, end, ys) => (end === null ? [] : ys.flatMap((y) => {
+    const s = Math.sign(end - a) * width / 2;
+    return [[a, y - s], [end, y - s], [end, y + s], [a, y + s]];
+  }));
+  const pts = [[a0, y0], [a1, y0], ...teeth(a1, right, heights), [a1, y1], [a0, y1], ...teeth(a0, left, [...heights].reverse())];
+  const corner = ([a, y]) => (a === a0 || a === a1) && (y === y0 || y === y1);
+  return rounded(pts, pts.map((p) => (corner(p) ? radius : 0)), 5);
 }
 
 // Trim piece filling the notch under a raised bumper edge (diffuser area).

@@ -8,6 +8,7 @@ header span { color: #a8a8a8; }
 #viewport { position: relative; flex: 1; overflow: hidden; min-height: 0; touch-action: none; }
 #viewport canvas { display: block; }
 #label { position: absolute; left: 12px; bottom: 8px; color: #cfcfcf; pointer-events: none; }
+#label small { display: block; font-size: 11px; color: #a8a8a8; }
 
 footer { border-top: 1px solid #1d1d1d; padding: 6px 8px max(6px, env(safe-area-inset-bottom)); }
 footer, #library { display: flex; flex-direction: column; gap: 6px; }
@@ -27,15 +28,41 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* Library: tabs are underlined, the installed variant is light with a check mark. */
 #slots button { flex: 1 1 0; min-height: 40px; background: #2b2b2b; border-color: #2b2b2b #2b2b2b #474747; border-width: 0 0 2px; }
 #slots button[aria-selected="true"] { color: #fff; border-bottom-color: #f0f0f0; }
-#variants button { flex: 1 1 0; min-height: 50px; padding: 4px; }
-#variants small { white-space: normal; line-height: 1.2; }
-#variants button[aria-pressed="true"] { background: #e2e2e2; color: #161616; font-weight: 600; }
+#variants { gap: 4px; }
+#variants button { flex: 1 1 auto; min-height: 44px; padding: 0 4px; }
+#variants button[aria-pressed="true"], .ab button[aria-pressed="true"] { background: #e2e2e2; color: #161616; font-weight: 600; }
 #variants button[aria-pressed="true"]::before { content: "\2713\00a0"; }
-#variants button[aria-pressed="true"] small { color: #3c3c3c; font-weight: 400; }
+.ab { flex: 0 0 auto; }
+.ab button { min-width: 40px; }
 
 @media (min-width: 900px) {
   footer { flex-direction: row; align-items: flex-end; justify-content: center; gap: 24px; }
   #library { width: 620px; }
   #display { flex: 0 0 auto; }
   #display button { padding: 0 12px; }
+}
+
+/* Unlabelled comparison page (?uji=1). */
+#uji { height: 100vh; height: 100dvh; overflow-y: auto; }
+#uji header { position: sticky; top: 0; z-index: 1; background: #2b2b2b; }
+#uji header button { flex: 0 0 auto; padding: 0 12px; }
+.hint { padding: 8px 12px 0; color: #b0b0b0; }
+#uji h2 { padding: 12px 12px 6px; font-size: 14px; font-weight: 600; }
+.strip { display: flex; gap: 8px; padding: 0 12px 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 12px; }
+.strip figure { flex: 0 0 165px; scroll-snap-align: start; }
+.strip button { display: block; width: 100%; padding: 0; background: none; cursor: zoom-in; }
+.strip img { display: block; width: 100%; height: auto; }
+.strip figcaption { padding: 4px 2px; min-height: 26px; }
+.answer { color: #c8c8c8; }
+#uji footer { align-items: stretch; margin-top: 10px; padding: 10px 12px max(12px, env(safe-area-inset-bottom)); }
+#uji footer button { flex: 0 0 44px; }
+#uji footer small { color: #a8a8a8; }
+.zoom { width: min(96vw, 880px); max-width: none; margin: auto; padding: 8px; border: 1px solid #1d1d1d; background: #2b2b2b; color: inherit; }
+.zoom::backdrop { background: rgb(0 0 0 / 70%); }
+.zoom img { display: block; width: 100%; height: auto; }
+.zoom p { padding: 8px 2px; }
+.zoom button { width: 100%; }
+@media (min-width: 900px) {
+  .strip figure { flex-basis: 260px; }
+  #uji footer { flex-direction: column; }
 }

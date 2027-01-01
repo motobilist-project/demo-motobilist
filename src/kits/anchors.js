@@ -26,6 +26,10 @@ function archPath(surface, d, y0, bottom) {
   return path;
 }
 
+// Sample positions plus the corner marks, dropping samples that sit almost on a mark.
+const withMarks = (samples, marks) =>
+  [...samples.filter((a) => marks.every((m) => Math.abs(m - a) > 0.012)), ...marks].sort((a, b) => a - b);
+
 function bumperAnchor(slot, surface, car, limits) {
   const d = car.dimensions;
   const rear = slot === 'rear_bumper';
@@ -45,15 +49,18 @@ function bumperAnchor(slot, surface, car, limits) {
     ? (a) => surface.base + 0.045 * (1 - smoothstep(0.35, 1, Math.abs(a) / edgeEnd))
     : () => surface.base;
 
-  // Closed outline of the slot. Kits may pass their own bottom edge.
-  const outline = (bottomFn = bottom, top = (a) => seam(a) - GAP) => {
+  // Closed outline of the slot. Kits may pass their own bottom edge; `marks` are positions
+  // where that edge has a corner, so the corner stays sharp.
+  const outline = (bottomFn = bottom, marks = []) => {
+    const top = (a) => seam(a) - GAP;
     const half = [];
     const n = 16;
     for (let i = 0; i <= n; i++) half.push([(seamEnd * i) / n, top((seamEnd * i) / n)]);
     const arch = archPath(surface, d, top(seamEnd), bottomFn(edgeEnd))
       .map(([r, y]) => [aAtX(dir * (surface.axle + r)), y]);
     half.push(...arch.slice(1));
-    for (let i = n - 1; i >= 0; i--) half.push([(edgeEnd * i) / n, bottomFn((edgeEnd * i) / n)]);
+    const along = withMarks(Array.from({ length: n }, (_, i) => (edgeEnd * i) / n), marks);
+    for (const a of along.reverse()) half.push([a, bottomFn(a)]);
     const mirror = half.slice(1, -1).reverse().map(([a, y]) => [-a, y]);
     return [...half, ...mirror];
   };
@@ -86,15 +93,15 @@ function skirtAnchor(surface, car, limits) {
   });
   return {
     slot: 'side_skirt', charts: [sideChart(1), sideChart(-1)], seam, bottom, end,
-    outline: (bottomFn = bottom) => {
+    outline: (bottomFn = bottom, marks = []) => {
       const n = 12;
       const at = (i) => lerp(-end, end, i / n);
       const top = [];
       const low = [];
       for (let i = 0; i <= n; i++) {
         top.push([at(i), seam(at(i)) - GAP]);
-        low.push([at(i), bottomFn(at(i))]);
       }
+      for (const x of withMarks(Array.from({ length: n + 1 }, (_, i) => at(i)), marks)) low.push([x, bottomFn(x)]);
       return [...low, ...top.reverse()];
     },
     lowest: () => limits.minGroundClearance + 0.002,
@@ -107,9 +114,16 @@ function skirtAnchor(surface, car, limits) {
 }
 
 export function resolveAnchors(surface, car, limits) {
+  // Heights shared by all three slots, for lines that run around the whole car. They are
+  // set by the lowest skirt seam, because the skirt has the least room.
+  const sk = car.anchors.side_skirt;
+  const width = 0.017;
+  const pitch = 0.038;
+  const high = Math.min(sk.seamFront, sk.seamRear) - 0.015 - width / 2;
+  const belt = { width, heights: [high - 2 * pitch, high - pitch, high] };
   return {
-    front_bumper: bumperAnchor('front_bumper', surface, car, limits),
-    side_skirt: skirtAnchor(surface, car, limits),
-    rear_bumper: bumperAnchor('rear_bumper', surface, car, limits),
+    front_bumper: { ...bumperAnchor('front_bumper', surface, car, limits), belt },
+    side_skirt: { ...skirtAnchor(surface, car, limits), belt },
+    rear_bumper: { ...bumperAnchor('rear_bumper', surface, car, limits), belt },
   };
 }

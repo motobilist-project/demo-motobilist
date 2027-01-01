@@ -16,7 +16,11 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
 ## Mengecek
 
     npm run check     # semua kit di semua mobil: batas desain, segitiga, celah, ruang roda, katalog
+    npm run check -- coupe-01 campuran   # hanya kombinasi campuran dan sambungan alur WARISAN
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
+
+Uji tanpa label: buka alamat yang sama dengan `?uji=1`. Tujuh varian per bagian, urutan diacak
+tiap dibuka, hanya huruf. Ada mode siluet, dan jawabannya di tombol paling bawah.
 
 ## Struktur
 
@@ -26,10 +30,12 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
 - `src/body/surface.js`: fungsi permukaan bodi. Bodi dan semua kit memakai fungsi yang sama.
 - `src/body/body.js`: bagian tetap (bodi, lampu, kabin, spion, roda).
 - `src/kits/anchors.js`: anchor per slot, lebar dan tingginya dihitung dari permukaan bodi.
-- `src/data/parts.json`: katalog part (slot, nama, keluarga kit, kompatibilitas, harga).
-- `src/kits/standard.js`, `jalan.js`, `lintasan.js`: desain tiap keluarga kit, satu fungsi
+- `src/data/parts.json`: katalog part (slot, nama, keluarga, versi A/B, id kit, kompatibilitas, harga).
+- `src/kits/standard.js`, `jalan.js`, `lintasan.js`, `bilah.js`, `warisan.js`: desain tiap keluarga kit, satu fungsi
   `generator(anchor) => THREE.Group` per slot. Tidak ada angka khusus per mobil.
 - `src/kits/tools.js`: alat gambar bersama (bukaan, sirip, batang, knalpot).
+- `src/app.js`: konfigurator dan panel library. `src/uji.js`: halaman uji tanpa label.
+- `src/viewport/install.js`: animasi part baru masuk dari arah pemasangannya.
 - `src/geometry/`: pembuat panel melengkung dari pola datar.
 
 Slot: `front_bumper`, `side_skirt`, `rear_bumper`.
@@ -37,7 +43,7 @@ Slot: `front_bumper`, `side_skirt`, `rear_bumper`.
 ## Menambah kit
 
 1. Buat `src/kits/<keluarga>.js` yang mengekspor satu generator per slot.
-2. Daftarkan di `src/kits/index.js`.
+2. Daftarkan di `src/kits/index.js` dengan id kit (versi A/B punya id sendiri, misalnya `bilah-a`).
 3. Tambahkan tiga baris di `src/data/parts.json`.
 4. Jalankan `npm run check`.
 

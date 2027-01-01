@@ -56,9 +56,43 @@ export function createViewport(container) {
   };
   controls.addEventListener('change', render);
 
+  // Short animations. Frames are only drawn while one is running.
+  const running = new Set();
+  let ticking = false;
+  const tick = (now) => {
+    for (const a of [...running]) {
+      a.start ??= now;
+      const t = Math.min(1, (now - a.start) / a.ms);
+      a.step(t);
+      if (t === 1) running.delete(a);
+    }
+    renderer.render(scene, camera);
+    ticking = running.size > 0;
+    if (ticking) requestAnimationFrame(tick);
+  };
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // step(t) gets 0..1 and must leave the final state at 1. Returns a function that jumps there.
+  function animate(ms, step) {
+    if (reduced.matches) {
+      step(1);
+      render();
+      return () => {};
+    }
+    const a = { ms, step };
+    step(0); // a render() before the first tick must already show the starting state
+    running.add(a);
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(tick);
+    }
+    return () => { if (running.delete(a)) step(1); };
+  }
+
   let currentView = 'persp';
   let focus = 'front_bumper';
-  function setView(name) {
+  let stopCamera = () => {};
+  function setView(name, smooth = false) {
+    stopCamera();
     currentView = name;
     const target = new THREE.Vector3(0, 0.62, 0);
     // Pull back far enough for the car to fit, including on portrait screens.
@@ -70,14 +104,39 @@ export function createViewport(container) {
     const dir = name === 'top' && camera.aspect < 1
       ? new THREE.Vector3(-0.0001, 1, 0)
       : VIEWS[name] ?? FOCUS[focus];
-    camera.position.copy(dir).normalize().multiplyScalar(dist).add(target);
-    controls.target.copy(target);
-    controls.update();
-    render();
+    const place = (offset, centre) => {
+      controls.target.copy(centre);
+      camera.position.copy(centre).add(offset);
+      controls.update();
+    };
+    const goal = dir.clone().normalize().multiplyScalar(dist);
+    if (!smooth) {
+      place(goal, target);
+      render();
+      return;
+    }
+    // Swing around the car on a sphere, the short way round.
+    const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    const to = new THREE.Spherical().setFromVector3(goal);
+    const turn = THREE.MathUtils.euclideanModulo(to.theta - from.theta + Math.PI, 2 * Math.PI) - Math.PI;
+    const start = controls.target.clone();
+    let cancelled = false;
+    const finish = animate(480, (t) => {
+      if (cancelled) return;
+      const k = THREE.MathUtils.smootherstep(t, 0, 1);
+      const at = new THREE.Spherical(
+        THREE.MathUtils.lerp(from.radius, to.radius, k), THREE.MathUtils.lerp(from.phi, to.phi, k), from.theta + turn * k);
+      place(new THREE.Vector3().setFromSpherical(at), start.clone().lerp(target, k));
+    });
+    // Interrupting leaves the camera where it is, so the user can take over.
+    stopCamera = () => { cancelled = true; finish(); };
   }
 
   let userMoved = false;
-  controls.addEventListener('start', () => { userMoved = true; });
+  controls.addEventListener('start', () => {
+    userMoved = true;
+    stopCamera();
+  });
 
   function resize() {
     const { clientWidth: w, clientHeight: h } = container;
@@ -95,12 +154,13 @@ export function createViewport(container) {
   return {
     scene,
     render,
+    animate,
     setFocus(slot) {
       focus = slot;
     },
     setView(name) {
       userMoved = false;
-      setView(name);
+      setView(name, true);
     },
   };
 }

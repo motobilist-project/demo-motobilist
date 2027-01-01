@@ -1,4 +1,5 @@
 // Geometry checks for every kit part on every car. Usage: npm run check [-- car-id [family]]
+// Use "campuran" as the family for mixed kits and the WARISAN groove heights.
 // Every car and kit family runs in its own process, a few at a time, to keep the run short.
 // Also runs on made-up extreme cars, so an anchor mistake shows up before new bodies exist.
 import { spawn } from 'node:child_process';
@@ -43,11 +44,11 @@ function checkCatalog() {
   for (const p of parts) {
     if (ids.has(p.id)) out.push(`id ganda ${p.id}`);
     ids.add(p.id);
-    if (!kits[p.family]?.[p.slot]) out.push(`${p.id} tidak punya generator`);
+    if (!kits[p.kit]?.[p.slot]) out.push(`${p.id} tidak punya generator`);
     for (const key of ['name', 'compatibility', 'price']) if (!p[key]?.length) out.push(`${p.id} tanpa ${key}`);
   }
   for (const f of Object.keys(kits)) for (const s of SLOTS) {
-    if (!parts.some((p) => p.family === f && p.slot === s)) out.push(`${f}/${s} tidak ada di parts.json`);
+    if (!parts.some((p) => p.kit === f && p.slot === s)) out.push(`${f}/${s} tidak ada di parts.json`);
   }
   return out;
 }
@@ -55,7 +56,7 @@ function checkCatalog() {
 const all = [...cars, ...stress];
 const [only, onlyFamily] = process.argv.slice(2);
 if (!only) {
-  const jobs = all.flatMap((car) => Object.keys(kits).map((family) => [car.id, family]));
+  const jobs = all.flatMap((car) => [...Object.keys(kits), 'campuran'].map((family) => [car.id, family]));
   const run = (args) => new Promise((done) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args]);
     let text = '';
@@ -122,6 +123,110 @@ const report = (ok, text) => {
   console.log(`  ${ok ? 'ok   ' : 'GAGAL'} ${text}`);
 };
 
+// Nothing may be see-through: shoot level rays at the whole perimeter. All rays of one
+// row share a height, so each row is solved exactly in 2D on a slice through the car.
+function checkSolid(model, label) {
+  const { surface } = model;
+  model.root.updateMatrixWorld(true);
+  const tris = [];
+  for (const c of model.root.children) {
+    if (c.name === 'wheels') continue;
+    c.traverse((o) => {
+      if (!o.isMesh) return;
+      const p = o.geometry.attributes.position;
+      const pts = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+      const at = (i) => pts[o.geometry.index ? o.geometry.index.getX(i) : i];
+      const n = o.geometry.index?.count ?? p.count;
+      for (let i = 0; i < n; i += 3) tris.push([at(i), at(i + 1), at(i + 2)]);
+    });
+  }
+  let open = 0;
+  let rays = 0;
+  let worst = null;
+  for (let y = surface.base + 0.03; y < surface.hl; y += 0.0217) {
+    const cuts = [];
+    for (const t of tris) {
+      const hit = [];
+      for (let i = 0; i < 3; i++) {
+        const [p, q] = [t[i], t[(i + 1) % 3]];
+        if (p.y < y !== q.y < y) {
+          const k = (y - p.y) / (q.y - p.y);
+          hit.push(p.x + (q.x - p.x) * k, p.z + (q.z - p.z) * k);
+        }
+      }
+      if (hit.length === 4) cuts.push(hit);
+    }
+    for (let i = 0; i < 260; i++) {
+      const s = -surface.S + (2 * surface.S * (i + 0.37)) / 260;
+      if (y >= surface.topAt(s) + 0.02) continue;
+      const from = surface.wall.point(s, y, 0.3);
+      const to = surface.wall.point(s, y, -0.6);
+      const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
+      rays++;
+      const blocked = cuts.some(([x0, z0, x1, z1]) => {
+        const s0 = dx * (z0 - from[2]) - dz * (x0 - from[0]);
+        const s1 = dx * (z1 - from[2]) - dz * (x1 - from[0]);
+        if (s0 < 0 === s1 < 0) return false;
+        const k = s0 / (s0 - s1);
+        const along = ((x0 + (x1 - x0) * k - from[0]) * dx + (z0 + (z1 - z0) * k - from[2]) * dz) / (dx * dx + dz * dz);
+        return along >= 0 && along <= 1;
+      });
+      if (!blocked) { open++; worst ??= new THREE.Vector3(...from); }
+    }
+  }
+  report(!open, `${label}: ${open} dari ${rays} sinar tembus${worst ? ` (contoh dekat ${worst.toArray().map((v) => v.toFixed(2))})` : ''}`);
+}
+
+// Families can be mixed freely. Size and wheel clearance are checked per part, so a mix only
+// has to prove that neighbours stay out of each other's zone and that nothing opens up.
+const MIXES = [
+  ['bilah-a', 'warisan-a', 'lintasan'], ['warisan-b', 'bilah-b', 'jalan'],
+  ['lintasan', 'bilah-a', 'warisan-b'], ['jalan', 'warisan-b', 'bilah-a'],
+  ['standard', 'lintasan', 'bilah-b'], ['bilah-b', 'standard', 'warisan-a'],
+  ['warisan-a', 'jalan', 'bilah-b'], ['lintasan', 'warisan-a', 'standard'],
+];
+function checkMixes(model) {
+  for (const mix of MIXES) {
+    SLOTS.forEach((slot, i) => model.setPart(slot, mix[i]));
+    model.root.updateMatrixWorld(true);
+    const [front, skirt, rear] = SLOTS.map((slot) => new THREE.Box3().setFromObject(model.mounted[slot], true));
+    const between = Math.min(front.min.x - skirt.max.x, skirt.min.x - rear.max.x);
+    report(between > 0, `${mix.join(' + ')}: jarak antar part ${(between * 100).toFixed(1)} cm`);
+    checkSolid(model, mix.join(' + '));
+  }
+}
+
+// The three WARISAN grooves must sit at the same heights on all three parts. Measured as the
+// eye sees them: scan each part from bottom to top and note where a groove floor is hit first.
+function checkBelt(model) {
+  const ray = new THREE.Raycaster();
+  for (const kit of ['warisan-a', 'warisan-b']) {
+    const rows = SLOTS.map((slot) => {
+      model.setPart(slot, kit);
+      const part = model.mounted[slot];
+      part.updateMatrixWorld(true);
+      const a = model.anchors[slot];
+      const chart = (a.charts ?? [a.chart])[0];
+      // Near the wheel, away from mouth, duct and exhaust.
+      const u = slot === 'side_skirt' ? a.end * 0.6 : a.edgeEnd * 0.85;
+      const edges = [];
+      let inside = false;
+      for (let y = a.belt.heights[0] - 0.03; y < a.belt.heights[2] + 0.03; y += 0.0005) {
+        const from = new THREE.Vector3(...chart.point(u, y, 0.15));
+        const to = new THREE.Vector3(...chart.point(u, y, -0.15));
+        to.y = from.y; // level line of sight
+        ray.set(from, to.sub(from).normalize());
+        const now = ray.intersectObject(part, true)[0]?.object.name === 'belt';
+        if (now !== inside) edges.push(from.y * 1000);
+        inside = now;
+      }
+      return edges;
+    });
+    const off = Math.max(...rows.flatMap((r) => r.map((y, i) => Math.abs(y - rows[0][i]))));
+    report(rows.every((r) => r.length === 6) && off <= 2, `${kit}: tiga alur sejajar di tiga part, selisih maks ${off.toFixed(1)} mm (tepi depan ${rows[0].map((y) => y.toFixed(0)).join(' ')})`);
+  }
+}
+
 audit.enabled = true;
 for (const car of selected) {
   const model = createCar(car);
@@ -134,6 +239,10 @@ for (const car of selected) {
   report(!nan.length, 'semua titik valid');
   console.log(`        total mobil ${triangles(model.root)} segitiga`);
 
+  if (onlyFamily === 'campuran') {
+    checkMixes(model);
+    checkBelt(model);
+  }
   for (const family of Object.keys(kits).filter((f) => !onlyFamily || f === onlyFamily)) {
     for (const slot of SLOTS) {
       model.setPart(slot, family);
@@ -181,64 +290,15 @@ for (const car of selected) {
       report(!problems.length, `${family}/${slot}: ${n} segitiga, clearance ${(box.min.y * 100).toFixed(1)} cm, celah maks ${(gap * 1000).toFixed(1)} mm${extra}${problems.length ? ' -> ' + problems.join(', ') : ''}`);
     }
 
-    // Nothing may be see-through: shoot level rays at the whole perimeter. All rays of one
-    // row share a height, so each row is solved exactly in 2D on a slice through the car.
-    model.root.updateMatrixWorld(true);
-    const tris = [];
-    for (const c of model.root.children) {
-      if (c.name === 'wheels') continue;
-      c.traverse((o) => {
-        if (!o.isMesh) return;
-        const p = o.geometry.attributes.position;
-        const pts = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
-        const at = (i) => pts[o.geometry.index ? o.geometry.index.getX(i) : i];
-        const n = o.geometry.index?.count ?? p.count;
-        for (let i = 0; i < n; i += 3) tris.push([at(i), at(i + 1), at(i + 2)]);
-      });
-    }
-    let open = 0;
-    let rays = 0;
-    let worst = null;
-    for (let y = surface.base + 0.03; y < surface.hl; y += 0.0217) {
-      const cuts = [];
-      for (const t of tris) {
-        const hit = [];
-        for (let i = 0; i < 3; i++) {
-          const [p, q] = [t[i], t[(i + 1) % 3]];
-          if (p.y < y !== q.y < y) {
-            const k = (y - p.y) / (q.y - p.y);
-            hit.push(p.x + (q.x - p.x) * k, p.z + (q.z - p.z) * k);
-          }
-        }
-        if (hit.length === 4) cuts.push(hit);
-      }
-      for (let i = 0; i < 260; i++) {
-        const s = -surface.S + (2 * surface.S * (i + 0.37)) / 260;
-        if (y >= surface.topAt(s) + 0.02) continue;
-        const from = surface.wall.point(s, y, 0.3);
-        const to = surface.wall.point(s, y, -0.6);
-        const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
-        rays++;
-        const blocked = cuts.some(([x0, z0, x1, z1]) => {
-          const s0 = dx * (z0 - from[2]) - dz * (x0 - from[0]);
-          const s1 = dx * (z1 - from[2]) - dz * (x1 - from[0]);
-          if (s0 < 0 === s1 < 0) return false;
-          const k = s0 / (s0 - s1);
-          const along = ((x0 + (x1 - x0) * k - from[0]) * dx + (z0 + (z1 - z0) * k - from[2]) * dz) / (dx * dx + dz * dz);
-          return along >= 0 && along <= 1;
-        });
-        if (!blocked) { open++; worst ??= new THREE.Vector3(...from); }
-      }
-    }
-    report(!open, `${family}: ${open} dari ${rays} sinar tembus${worst ? ` (contoh dekat ${worst.toArray().map((v) => v.toFixed(2))})` : ''}`);
+    checkSolid(model, family);
   }
   // A part swapped in while wireframe is on must also be wireframe, and the old one freed.
   const old = model.mounted.front_bumper;
   let freed = 0;
   let meshes = 0;
   old.traverse((o) => { if (o.isMesh) { meshes++; o.geometry.addEventListener('dispose', () => freed++); } });
-  model.setWireframe(true);
-  model.setPart('front_bumper', old.userData.family === 'standard' ? 'jalan' : 'standard');
+  model.setMode('wire');
+  model.setPart('front_bumper', old.userData.kit === 'standard' ? 'jalan' : 'standard');
   let solid = 0;
   model.root.traverse((o) => { if (o.isMesh && !o.material.wireframe) solid++; });
   report(!solid && freed === meshes && !old.parent, `ganti part saat wireframe: ${solid} mesh salah mode, ${freed}/${meshes} geometri lama dibebaskan`);

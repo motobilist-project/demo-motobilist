@@ -17,25 +17,27 @@ export function createCar(car) {
   root.add(...buildBody(car, surface, anchors));
 
   const mounted = {};
-  let wireframe = false;
+  let mode = 'solid';
   const api = {
     root, surface, anchors, limits, mounted,
-    setPart(slot, family) {
-      if (mounted[slot]?.userData.family === family) return;
-      const next = kits[family][slot](anchors[slot]);
+    // Returns the new part, or null when it was already mounted.
+    setPart(slot, kit) {
+      if (mounted[slot]?.userData.kit === kit) return null;
+      const next = kits[kit][slot](anchors[slot]);
       const old = mounted[slot];
       if (old) {
         root.remove(old);
         disposeGeometry(old);
       }
-      next.userData = { slot, family };
-      applyShading(next, wireframe);
+      next.userData = { slot, kit };
+      applyShading(next, mode);
       mounted[slot] = next;
       root.add(next);
+      return next;
     },
-    setWireframe(on) {
-      wireframe = on;
-      applyShading(root, on);
+    setMode(name) {
+      mode = name;
+      applyShading(root, mode);
     },
     dispose() {
       root.removeFromParent();

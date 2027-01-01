@@ -71,12 +71,15 @@ function rearBumper(anchor) {
   const corners = [-1, 1].map((k) => lip(anchor, k * outer, k * edgeEnd, y, -0.03, -0.01, 0.45));
   const notch = (a) => 1 - smoothstep(inner, outer, Math.abs(a));
   const edge = (a) => lerp(corners[0].top, lerp(anchor.bottom(a), anchor.seam(a), 0.3), notch(a));
+  // The slim upright openings of the front bumper return here as air outlets behind the wheel.
+  const outlet = rounded([P(0.77, 0.18), P(0.835, 0.18), P(0.79, 0.72), P(0.75, 0.72)], [0.022, 0.022, 0.016, 0.016]);
+  const outlets = [outlet, mirrored(outlet)];
   const skin = panel(chart, anchor.outline(edge), {
-    grid: [0.06, 0.04], rim: (a, v) => (Math.abs(a) < outer && v < edge(a) + 0.01 ? 0.06 : RIM),
+    holes: outlets, holeRim: 0.02, grid: [0.06, 0.04], rim: (a, v) => (Math.abs(a) < outer && v < edge(a) + 0.01 ? 0.06 : RIM),
   });
   const tray = [0.04, 0.012];
   const fins = [-0.27, 0, 0.27].map((z) => fin(anchor, P(z || 1e-6, 0)[0], edge, trayOut(anchor, outer, edge, ...tray), 0.03, 0.022));
-  return group('jalan-rear', mesh(skin, 'paint'), corners.map((c) => c.meshes), undertray(anchor, outer, edge, ...tray), fins);
+  return group('jalan-rear', mesh(skin, 'paint'), outlets.map((o) => recess(chart, o, 0.07)), corners.map((c) => c.meshes), undertray(anchor, outer, edge, ...tray), fins);
 }
 
 export const jalan = { front_bumper: frontBumper, side_skirt: sideSkirt, rear_bumper: rearBumper };

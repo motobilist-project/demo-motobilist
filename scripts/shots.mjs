@@ -1,11 +1,12 @@
-// Screenshots of the production build for every kit family. Usage: npm run shots
+// Screenshots of the production build for every kit. Usage: npm run shots
 // Uses the installed Chrome, so no browser download is needed.
 import fs from 'node:fs';
+import os from 'node:os';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
 
 const parts = JSON.parse(fs.readFileSync('src/data/parts.json'));
-const families = [...new Map(parts.map((p) => [p.family, p.name])).entries()];
+const kits = [...new Map(parts.map((p) => [p.kit, p])).values()];
 fs.mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, strictPort: false }, logLevel: 'error' });
 const url = server.resolvedUrls.local[0];
@@ -22,18 +23,29 @@ const ANGLES = {
   belakang: ['rear_bumper', 'rear'],
 };
 
-async function capture(device, width, height, scale, family) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+async function open(width, height, scale, address = url) {
+  // Reduced motion skips the animations, so every shot shows the final state.
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errors.push(m.text()));
-  await page.goto(url);
+  await page.goto(address);
+  return page;
+}
+
+async function capture(device, width, height, scale, kit) {
+  const page = await open(width, height, scale);
   // The reset button is disabled on a fresh page, which already shows the standard parts.
-  if (family !== 'standard') await page.click(`[data-kit=${family}]`);
+  const { family, variant } = kits.find((p) => p.kit === kit);
+  if (kit !== 'standard') {
+    await page.click(`[data-key=family-${family}]`);
+    if (variant) await page.click(`[data-key=version-${variant}]`);
+    await page.click('[data-key=full]');
+  }
   for (const [name, [slot, view]] of Object.entries(ANGLES)) {
     await page.click(`[data-slot=${slot}]`);
     await page.click(`[data-view=${view}]`);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: `shots/${device}-${family}-${name}.png` });
+    await page.screenshot({ path: `shots/${device}-${kit}-${name}.png` });
   }
   const size = await page.evaluate(() => ({
     top: document.querySelector('#viewport').offsetTop,
@@ -48,7 +60,22 @@ async function capture(device, width, height, scale, family) {
   return size;
 }
 
-// Contact sheet: one row per family, one column per angle.
+// The unlabelled test page: as seen on a phone, and wide enough to show all variants at once.
+async function captureTest(file, width, height, scale) {
+  const page = await open(width, height, scale, `${url}?uji=1`);
+  await page.waitForSelector('[data-ready=solid]');
+  await page.screenshot({ path: `shots/${file}.png` });
+  await page.click('header button');
+  await page.waitForSelector('[data-ready=silhouette]');
+  await page.screenshot({ path: `shots/${file}-siluet.png` });
+  await page.click('#reveal');
+  await page.screenshot({ path: `shots/${file}-siluet-jawaban.png` });
+  await page.click('header button');
+  await page.screenshot({ path: `shots/${file}-jawaban.png` });
+  await page.close();
+}
+
+// Contact sheet: one row per kit, one column per angle.
 async function sheet(file, device, rows, angles, width, size) {
   const ratio = Math.min(device === 'hp' ? 0.74 : 9 / 16, size.height / size.width);
   const shift = ((size.top + (size.height - size.width * ratio) / 2) / size.width) * 100;
@@ -61,18 +88,28 @@ async function sheet(file, device, rows, angles, width, size) {
   await page.close();
 }
 
-const ids = families.map(([id]) => id);
+const ids = kits.map((p) => p.kit);
 const DEVICES = { hp: [390, 844, 2], desktop: [1280, 800, 1] };
 // Small phones are the tight case for the 55% rule.
 const small = [[360, 640], [375, 667]];
 const jobs = [
   ...ids.flatMap((id) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, id])),
-  ...small.map(([w, h]) => [`kecil-${w}`, w, h, 1, 'standard']),
+  // Bilah shows the A/B buttons, which makes it the fullest panel.
+  ...small.map(([w, h]) => [`kecil-${w}`, w, h, 1, 'bilah-a']),
 ];
-const sizes = await Promise.all(jobs.map((job) => capture(...job)));
-jobs.forEach(([name, w, h, , family], i) => {
+// A few pages at a time: every page renders WebGL on the CPU.
+const sizes = [];
+const queue = [
+  ...jobs.map((job, i) => async () => { sizes[i] = await capture(...job); }),
+  () => captureTest('uji-hp', 390, 844, 2),
+  () => captureTest('uji-semua', 1920, 940, 1),
+];
+await Promise.all(Array.from({ length: Math.max(2, Math.floor(os.cpus().length / 2)) }, async () => {
+  while (queue.length) await queue.shift()();
+}));
+jobs.forEach(([name, w, h, , kit], i) => {
   const s = sizes[i];
-  if (family === 'standard') console.log(`${name} ${w}x${h}: viewport ${s.viewport}%, smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
+  if (kit === 'bilah-a') console.log(`${name} ${w}x${h}: viewport ${s.viewport}%, smallest button ${s.button}px, view buttons on ${s.rows} row(s), clipped: ${s.overflow.join(', ') || 'none'}`);
 });
 const sizeOf = (name) => sizes[jobs.findIndex((j) => j[0] === name)];
 

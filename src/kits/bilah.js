@@ -1,0 +1,152 @@
+import { clamp, lerp } from '../geometry/curve.js';
+import { panel, strip } from '../geometry/panel.js';
+import { mesh } from '../viewport/materials.js';
+import { RIM } from './anchors.js';
+import { exhaust, facing, group, mirrored, recess, trayOut, undertray } from './tools.js';
+
+// BILAH: one cut angle repeated on every part, straight lines only, like a golok blade.
+// A cuts upwards to the outside, B cuts downwards.
+export const CUT_ANGLE = 25; // degrees
+const CUT = Math.tan((CUT_ANGLE * Math.PI) / 180);
+const TIP = 0.01; // blunt blade tips, so they can be moulded in fiberglass
+
+const zOf = (anchor) => (a) => Math.abs(anchor.chart.point(a, anchor.bottom(a), 0)[2]);
+
+function front(anchor, rising) {
+  const { chart } = anchor;
+  const hw = anchor.width / 2;
+  const base = anchor.bottom(0);
+  const seam = anchor.seam(0);
+  const outer = hw * 0.867;
+  const flat = 0.06;
+
+  let blade;
+  let slash;
+  if (rising) {
+    const y = base + 0.062;
+    const h = Math.min(seam - 0.06 - y, (outer - flat - 0.1) * CUT + TIP);
+    const inner = outer - flat - (h - TIP) / CUT;
+    blade = [[inner, y], [outer, y], [outer, y + h], [outer - flat, y + h], [inner, y + TIP]];
+    const s = seam - 0.055 - 0.032 - 0.23 * CUT;
+    slash = [[0.05, s], [0.28, s + 0.23 * CUT], [0.28, s + 0.23 * CUT + 0.032], [0.05, s + 0.032]];
+  } else {
+    const y = seam - 0.065;
+    const h = Math.min(y - base - 0.05, (outer - flat - 0.14) * CUT + TIP);
+    const inner = outer - flat - (h - TIP) / CUT;
+    blade = [[inner, y - TIP], [outer - flat, y - h], [outer, y - h], [outer, y], [inner, y]];
+    const s = y - TIP + (inner - 0.05) * CUT - 0.16;
+    slash = [[0.05, s], [0.27, s - 0.22 * CUT], [0.27, s - 0.22 * CUT + 0.036], [0.05, s + 0.036]];
+  }
+  const openings = [blade, slash].flatMap((o) => { const l = facing(anchor, o); return [l, mirrored(l)]; });
+
+  // Chin: a blunt V that guides air to both sides.
+  const chin = Math.max(base - 0.025, anchor.lowest(0));
+  const z = zOf(anchor);
+  const bottom = (a) => lerp(chin, base, clamp(z(a) / 0.3, 0, 1));
+  const skin = panel(chart, anchor.outline(bottom, [anchor.aAtZ(0.3)]), { holes: openings, grid: [0.06, 0.045], rim: RIM, holeRim: 0.02 });
+  return group('bilah-front', mesh(skin, 'paint'), openings.map((o) => recess(chart, o, 0.08)));
+}
+
+function skirt(anchor, rising) {
+  const { end, charts } = anchor;
+  const base = anchor.bottom(0);
+  const deep = Math.max(base - 0.045, anchor.lowest());
+  // Lower edge: thin behind the front wheel, deep at the rear, then a sharp notch.
+  const notch = -end + 0.1;
+  const back = notch - (base - deep) * CUT;
+  const step = -end + 0.56;
+  const stepEnd = step - (base - deep) / CUT;
+  const low = (x) => {
+    if (x <= back) return base;
+    if (x <= notch) return lerp(base, deep, (x - back) / (notch - back));
+    if (rising) return lerp(deep, base, (x - notch) / (end - notch));
+    return lerp(deep, base, clamp((x - stepEnd) / (step - stepEnd), 0, 1));
+  };
+  const thick = (x) => lerp(0.03, 0.004, (x + end) / (2 * end));
+  const out = (x, y) => thick(x) * clamp((anchor.seam(x) - y) / (anchor.height * 0.5), 0, 1);
+
+  const r = -end + 0.14;
+  const top = anchor.seam(r) - 0.022;
+  const y = deep + 0.03;
+  const run = (top - y - TIP) / CUT;
+  const duct = rising
+    ? [[r, y], [r + 0.05 + run, y], [r + 0.05 + run, y + TIP], [r + 0.05, top], [r, top]]
+    : [[r, y], [r + 0.17, y], [r + 0.17 + run, top - TIP - 0.004], [r + 0.17 + run, top - 0.004], [r, top - 0.004]];
+  const nose = duct[rising ? 2 : 3][0] + 0.03;
+  const line = rising ? (x) => low(x) + 0.036 : (x) => anchor.seam(x) - 0.03;
+  const path = Array.from({ length: 13 }, (_, i) => { const x = lerp(nose, end - 0.03, i / 12); return [x, line(x)]; });
+  return group('bilah-skirt', charts.map((chart) => [
+    mesh(panel(chart, anchor.outline(low, rising ? [back, notch] : [back, notch, stepEnd, step]), { holes: [duct], out, grid: [0.08, 0.03], rim: RIM, holeRim: 0.02 }), 'paint'),
+    recess(chart, duct, 0.055, 'trim', 0.02, out),
+    mesh(strip(chart, path, 0.009, (x, v) => out(x, v) + 0.002, [0.08, 0.03]), 'trim'),
+  ]));
+}
+
+// Diffuser strake leaning outwards by the cut angle.
+const strake = (anchor, z, lo, hi, out) => {
+  const lean = Math.sign(z) * (hi - lo) * CUT;
+  const w = 0.011;
+  return mesh(panel(anchor.chart, facing(anchor, [[z - w, lo], [z + w, lo], [z + w + lean, hi], [z - w + lean, hi]], 0.08), { out, rim: 0.03, grid: [0.2, 0.05] }), 'paint');
+};
+
+function rear(anchor, rising) {
+  const { chart, dir } = anchor;
+  const hw = anchor.width / 2;
+  const k = hw / 0.9;
+  const z = zOf(anchor);
+  const seam = anchor.seam(0);
+  const base = anchor.bottom(0);
+
+  // Corner cut at the shared angle, lets air out behind the wheel.
+  const [z0, z1] = [0.57 * k, 0.83 * k];
+  const t = 0.052;
+  const rise = (z1 - z0) * CUT;
+  const s = seam - 0.055 - t - (rising ? rise : 0);
+  const slit = facing(anchor, [[z0, s], [z1, s + (rising ? rise : -rise)], [z1, s + (rising ? rise : -rise) + t], [z0, s + t]]);
+  const slits = [slit, mirrored(slit)];
+
+  // Notch for the diffuser: high and wide on A, a low step under the hexagon on B.
+  const [zb, zt, top] = rising ? [0.54 * k, 0.45 * k, Math.min(base + 0.16, seam - 0.19)] : [0.5 * k, 0.46 * k, base + 0.05];
+  const edge = (a) => lerp(top, anchor.bottom(a), clamp((z(a) - zt) / (zb - zt), 0, 1));
+  const [at, ab] = [anchor.aAtZ(zt + 0.02), anchor.aAtZ(zb + 0.02)];
+  const holes = [...slits];
+  const parts = [];
+  const tray = rising ? [0.06, 0.01] : [0.03, 0.01];
+  const ramp = trayOut(anchor, ab, edge, ...tray);
+  const out = (a, y) => ramp(a, y) + 0.028;
+
+  if (rising) {
+    // Second, lower step of the diffuser.
+    const mid = lerp(base, top, 0.42);
+    const tier = facing(anchor, [[-0.27 * k, base + 0.004], [0.27 * k, base + 0.004], [0.22 * k, mid], [-0.22 * k, mid]]);
+    parts.push(mesh(panel(chart, tier, { out: (a, y) => ramp(a, y) + 0.014, rim: 0.03, grid: [0.1, 0.05] }), 'lens'));
+    for (const q of [-0.17, -0.06, 0.06, 0.17]) parts.push(strake(anchor, q * k, base + 0.002, top - 0.004, out));
+    for (const q of [-1, 1]) {
+      const a = anchor.aAtZ(0.36 * k) * q;
+      parts.push(...exhaust(chart.point(a, lerp(base, top, 0.58), 0.03), 0.05, 0.12, dir, { sides: 6, stretch: 1.25 }));
+    }
+  } else {
+    // One wide hexagon with a single hexagonal outlet inside.
+    const h = Math.min(0.085, (seam - 0.06 - top - 0.025) / 2);
+    const yc = top + 0.025 + h;
+    const w = 0.33 * k;
+    const c = h * (1 / CUT) * 0.42;
+    const hex = facing(anchor, [[-w, yc], [-w + c, yc - h], [w - c, yc - h], [w, yc], [w - c, yc + h], [-w + c, yc + h]]);
+    holes.push(hex);
+    parts.push(recess(chart, hex, 0.07));
+    parts.push(...exhaust(chart.point(0, yc, 0.012), h * 0.62, 0.08, dir, { sides: 6, stretch: 2 }));
+    for (const q of [-0.36, -0.24, -0.12, 0.12, 0.24, 0.36]) parts.push(strake(anchor, q * k, base + 0.002, top - 0.004, out));
+  }
+  const skin = panel(chart, anchor.outline(edge, [at, ab]), {
+    holes, grid: [0.06, 0.045], holeRim: 0.02, rim: (a, y) => (Math.abs(a) < ab && y < edge(a) + 0.01 ? tray[0] + 0.02 : RIM),
+  });
+  return group('bilah-rear', mesh(skin, 'paint'), slits.map((o) => recess(chart, o, 0.06)), undertray(anchor, ab, edge, ...tray), parts);
+}
+
+const family = (rising) => ({
+  front_bumper: (a) => front(a, rising),
+  side_skirt: (a) => skirt(a, rising),
+  rear_bumper: (a) => rear(a, rising),
+});
+export const bilahA = family(true);
+export const bilahB = family(false);

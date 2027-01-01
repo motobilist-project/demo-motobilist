@@ -46,10 +46,18 @@ export function mesh(geometry, material, name = '') {
   return m;
 }
 
+// Silhouette: flat grey body with black openings, to judge shapes without shading.
+const flat = (color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+const grey = flat('#a6a6a6');
+const black = flat('#0a0a0a');
+const silhouette = { paint: grey, rim: grey, light: grey, trim: black, lens: black, glass: flat('#6c6c6c'), tire: flat('#3a3a3a') };
+
 // Solid = clay shading. Wireframe = same meshes drawn as lines.
-export function applyShading(root, wireframe) {
+export function applyShading(root, mode) {
   root.traverse((o) => {
-    if (o.isMesh) o.material = wireframe ? wire : materials[o.userData.material];
+    if (!o.isMesh) return;
+    const key = o.userData.material;
+    o.material = mode === 'wire' ? wire : mode === 'silhouette' ? silhouette[key] : materials[key];
   });
 }
 

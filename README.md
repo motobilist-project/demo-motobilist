@@ -15,8 +15,8 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
 
 ## Mengecek
 
-    npm run check     # batas desain, segitiga, celah, ruang roda, dan dimensi ekstrem
-    npm run shots     # build lalu screenshot HP dan desktop ke folder shots/ (butuh Chrome)
+    npm run check     # semua kit di semua mobil: batas desain, segitiga, celah, ruang roda, katalog
+    npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
 
 ## Struktur
 
@@ -26,10 +26,20 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
 - `src/body/surface.js`: fungsi permukaan bodi. Bodi dan semua kit memakai fungsi yang sama.
 - `src/body/body.js`: bagian tetap (bodi, lampu, kabin, spion, roda).
 - `src/kits/anchors.js`: anchor per slot, lebar dan tingginya dihitung dari permukaan bodi.
-- `src/kits/standard.js`: part Standar. Tiap part = fungsi `generator(anchor) => THREE.Group`.
+- `src/data/parts.json`: katalog part (slot, nama, keluarga kit, kompatibilitas, harga).
+- `src/kits/standard.js`, `jalan.js`, `lintasan.js`: desain tiap keluarga kit, satu fungsi
+  `generator(anchor) => THREE.Group` per slot. Tidak ada angka khusus per mobil.
+- `src/kits/tools.js`: alat gambar bersama (bukaan, sirip, batang, knalpot).
 - `src/geometry/`: pembuat panel melengkung dari pola datar.
 
 Slot: `front_bumper`, `side_skirt`, `rear_bumper`.
+
+## Menambah kit
+
+1. Buat `src/kits/<keluarga>.js` yang mengekspor satu generator per slot.
+2. Daftarkan di `src/kits/index.js`.
+3. Tambahkan tiga baris di `src/data/parts.json`.
+4. Jalankan `npm run check`.
 
 Aset: semua geometri dan matcap dibuat lewat kode. Tidak ada aset pihak ketiga.
 Library: three.js (MIT), Vite (MIT), Playwright (Apache 2.0, hanya untuk screenshot).

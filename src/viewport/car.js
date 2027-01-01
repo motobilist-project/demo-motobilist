@@ -21,6 +21,7 @@ export function createCar(car) {
   const api = {
     root, surface, anchors, limits, mounted,
     setPart(slot, family) {
+      if (mounted[slot]?.userData.family === family) return;
       const next = kits[family][slot](anchors[slot]);
       const old = mounted[slot];
       if (old) {

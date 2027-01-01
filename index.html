@@ -16,17 +16,25 @@
       <div id="label">Prototype. Gambar konsep.</div>
     </main>
     <footer>
-      <div class="group" id="views" role="group" aria-label="Tampilan">
-        <button data-view="persp" aria-pressed="true">3D</button>
-        <button data-view="front" aria-pressed="false">Depan</button>
-        <button data-view="side" aria-pressed="false">Samping</button>
-        <button data-view="rear" aria-pressed="false">Belakang</button>
-        <button data-view="top" aria-pressed="false">Atas</button>
+      <div class="row" id="display">
+        <div class="group" id="views" role="group" aria-label="Tampilan">
+          <button data-view="persp" aria-pressed="true">3D</button>
+          <button data-view="front" aria-pressed="false">Depan</button>
+          <button data-view="side" aria-pressed="false">Samping</button>
+          <button data-view="rear" aria-pressed="false">Belakang</button>
+          <button data-view="top" aria-pressed="false">Atas</button>
+        </div>
+        <button id="wire" aria-pressed="false">Wireframe</button>
       </div>
-      <div class="group" id="shading" role="group" aria-label="Shading">
-        <button data-mode="solid" aria-pressed="true">Solid</button>
-        <button data-mode="wire" aria-pressed="false">Wireframe</button>
-      </div>
+      <section id="library" aria-label="Library body kit">
+        <div class="group" id="slots" role="tablist" aria-label="Bagian">
+          <button role="tab" data-slot="front_bumper" aria-selected="true" aria-controls="variants">Bumper depan<small></small></button>
+          <button role="tab" data-slot="side_skirt" aria-selected="false" aria-controls="variants">Side skirt<small></small></button>
+          <button role="tab" data-slot="rear_bumper" aria-selected="false" aria-controls="variants">Bumper belakang<small></small></button>
+        </div>
+        <div id="variants" role="tabpanel" aria-label="Pilihan varian"></div>
+        <div class="row" id="full"></div>
+      </section>
     </footer>
   </div>
   <script type="module" src="/src/main.js"></script>

@@ -107,6 +107,12 @@ export function createSurface(car) {
       const k = out - inset(x, nx, nz, y);
       return [x + nx * k, y, side * (z + nz * k)];
     },
+    // Offset that lands `ends` past the car's length and `sides` past its width.
+    // Splitters and blades use it to stay inside the design limits on any body.
+    reach(s, y, ends, sides) {
+      const [x, , nx, nz] = outline(wrap(s)[0]);
+      return inset(x, nx, nz, y) + nx * nx * ends + nz * nz * sides;
+    },
   };
 
   // Outline lookups, all for the +Z side.

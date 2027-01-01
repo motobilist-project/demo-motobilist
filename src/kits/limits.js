@@ -8,6 +8,12 @@ export function resolveLimits(defaults, car) {
   return out;
 }
 
+// Lowest height allowed at `reach` in front of the wheel centre for a given ramp angle.
+export function rampHeight(reach, angle, wheelRadius) {
+  const t = (angle * Math.PI) / 180;
+  return reach * Math.tan(t) + wheelRadius - wheelRadius / Math.cos(t);
+}
+
 // Steepest ramp (degrees) the car can meet before the point (x, y) touches it.
 // `reach` is the horizontal distance from the wheel centre to the point.
 export function rampAngle(reach, y, wheelRadius) {

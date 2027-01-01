@@ -1,0 +1,11 @@
+[
+  {"id": "standard-front-bumper", "slot": "front_bumper", "name": "Standar", "description": "Bumper pabrikan", "family": "standard", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "jalan-front-bumper", "slot": "front_bumper", "name": "Jalan", "description": "Lip tipis, grille rendah", "family": "jalan", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "lintasan-front-bumper", "slot": "front_bumper", "name": "Lintasan", "description": "Splitter, 2 batang, canard", "family": "lintasan", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "standard-side-skirt", "slot": "side_skirt", "name": "Standar", "description": "Panel bawah pabrikan", "family": "standard", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "jalan-side-skirt", "slot": "side_skirt", "name": "Jalan", "description": "Skirt rata, satu garis", "family": "jalan", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "lintasan-side-skirt", "slot": "side_skirt", "name": "Lintasan", "description": "Bilah datar, winglet", "family": "lintasan", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "standard-rear-bumper", "slot": "rear_bumper", "name": "Standar", "description": "Bumper pabrikan", "family": "standard", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "jalan-rear-bumper", "slot": "rear_bumper", "name": "Jalan", "description": "Diffuser rendah 3 sirip", "family": "jalan", "compatibility": ["coupe"], "price": "[isi]"},
+  {"id": "lintasan-rear-bumper", "slot": "rear_bumper", "name": "Lintasan", "description": "Diffuser 5 sirip, knalpot ganda", "family": "lintasan", "compatibility": ["coupe"], "price": "[isi]"}
+]

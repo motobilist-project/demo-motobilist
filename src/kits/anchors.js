@@ -1,4 +1,5 @@
 import { clamp, lerp, smoothstep } from '../geometry/curve.js';
+import { rampHeight } from './limits.js';
 
 // Anchors tell a kit where its slot is. cars.json only stores the seam heights; width,
 // height, position and wheel arch cuts are read from the body surface, so they always match.
@@ -36,7 +37,10 @@ function bumperAnchor(slot, surface, car, limits) {
   const seamEnd = aAtX(dir * (surface.axle + reach));
   const edgeEnd = aAtX(dir * (surface.axle + surface.archR));
   const seam = (a) => lerp(def.seamCenter, def.seamArch, smoothstep(0.25, 1, Math.abs(a) / seamEnd));
-  const chart = rear ? { point: (a, y, out) => surface.wall.point(surface.S + a, y, out) } : surface.wall;
+  const chart = rear ? {
+    point: (a, y, out) => surface.wall.point(surface.S + a, y, out),
+    reach: (a, y, ends, sides) => surface.wall.reach(surface.S + a, y, ends, sides),
+  } : surface.wall;
   const bottom = rear
     ? (a) => surface.base + 0.045 * (1 - smoothstep(0.35, 1, Math.abs(a) / edgeEnd))
     : () => surface.base;
@@ -57,6 +61,9 @@ function bumperAnchor(slot, surface, car, limits) {
   const tip = chart.point(0, lerp(surface.base, def.seamCenter, 0.45), 0);
   return {
     slot, chart, dir, seam, bottom, outline, aAtX, aAtZ, seamEnd, edgeEnd,
+    // Lowest height a front part may have when it sticks out `extra` past the car.
+    lowest: (extra) => Math.max(limits.minGroundClearance,
+      rear ? 0 : rampHeight(surface.hl + extra - surface.axle, limits.minApproachAngle, d.wheelRadius)) + 0.002,
     position: [tip[0], surface.base, 0],
     width: d.width,
     height: def.seamCenter - surface.base,
@@ -73,7 +80,9 @@ function skirtAnchor(surface, car, limits) {
   const bottom = () => surface.base;
   const sideChart = (side) => ({
     flip: side > 0,
+    side,
     point: (x, y, out) => surface.wall.point(side * surface.sAtX(x), y, out),
+    reach: (x, y, sides) => surface.wall.reach(side * surface.sAtX(x), y, 0, sides),
   });
   return {
     slot: 'side_skirt', charts: [sideChart(1), sideChart(-1)], seam, bottom, end,
@@ -88,6 +97,7 @@ function skirtAnchor(surface, car, limits) {
       }
       return [...low, ...top.reverse()];
     },
+    lowest: () => limits.minGroundClearance + 0.002,
     position: [0, surface.base, d.width / 2],
     width: 2 * end,
     height: seam(0) - surface.base,

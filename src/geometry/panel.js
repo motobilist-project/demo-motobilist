@@ -104,27 +104,48 @@ function toGeometry(pos, nor, idx) {
   return g;
 }
 
+const faceNormal = (a, b, c, d) => {
+  const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const w = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
+  const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+  const l = Math.hypot(...n) || 1;
+  return n.map((v) => v / l);
+};
+
 // Solid bar: a closed cross-section [[out, b], ...] carried along a chart from a0 to a1.
-// The section may depend on a, as long as the point count stays the same.
-export function sweep(chart, a0, a1, section, { steps = 24 } = {}) {
+// The section may be a function (a, t), as long as the point count stays the same.
+// Shading is smooth along the bar and crisp across its edges. `ends` puts more steps near
+// both ends, for sections that change shape there.
+export function sweep(chart, a0, a1, section, { steps = 24, ends = false } = {}) {
+  const at = (a, t) => (typeof section === 'function' ? section(a, t) : section);
   const rows = [];
   for (let i = 0; i <= steps; i++) {
-    const a = a0 + ((a1 - a0) * i) / steps;
-    const s = typeof section === 'function' ? section(a, i / steps) : section;
-    rows.push(s.map(([out, b]) => chart.point(a, b, out)));
+    const t = ends ? (1 - Math.cos((Math.PI * i) / steps)) / 2 : i / steps;
+    const a = a0 + (a1 - a0) * t;
+    rows.push(at(a, t).map(([out, b]) => chart.point(a, b, out)));
   }
   const pos = [];
   const nor = [];
   const idx = [];
   const n = rows[0].length;
-  for (let i = 0; i < steps; i++) {
-    for (let j = 0; j < n; j++) {
-      const k = (j + 1) % n;
-      pushQuad(pos, nor, idx, rows[i][j], rows[i + 1][j], rows[i + 1][k], rows[i][k]);
+  for (let j = 0; j < n; j++) {
+    const k = (j + 1) % n;
+    const faces = [];
+    for (let i = 0; i < steps; i++) faces.push(faceNormal(rows[i][j], rows[i + 1][j], rows[i + 1][k], rows[i][k]));
+    const first = pos.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const [p, q] = [faces[Math.max(0, i - 1)], faces[Math.min(steps - 1, i)]];
+      const m = p.map((v, c) => v + q[c]);
+      const l = Math.hypot(...m) || 1;
+      pos.push(...rows[i][j], ...rows[i][k]);
+      for (let r = 0; r < 2; r++) nor.push(m[0] / l, m[1] / l, m[2] / l);
+      if (i < steps) {
+        const v = first + 2 * i;
+        idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
+      }
     }
   }
-  const s0 = typeof section === 'function' ? section(a0, 0) : section;
-  const cap = THREE.ShapeUtils.triangulateShape(s0.map((p) => new THREE.Vector2(p[0], p[1])), []);
+  const cap = THREE.ShapeUtils.triangulateShape(at(a0, 0).map((p) => new THREE.Vector2(p[0], p[1])), []);
   for (const row of [rows[0], rows[steps]]) {
     for (const f of cap) pushQuad(pos, nor, idx, row[f[0]], row[f[1]], row[f[2]], row[f[2]]);
   }

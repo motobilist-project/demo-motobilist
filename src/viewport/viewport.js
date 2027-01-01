@@ -3,11 +3,17 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 // Camera directions for the preset views.
 const VIEWS = {
-  persp: new THREE.Vector3(1, 0.45, 1),
   front: new THREE.Vector3(1, 0, 0),
   rear: new THREE.Vector3(-1, 0, 0),
   side: new THREE.Vector3(0, 0, 1),
   top: new THREE.Vector3(0, 1, 0.0001),
+};
+
+// The 3D view looks at the part being edited.
+const FOCUS = {
+  front_bumper: new THREE.Vector3(1, 0.42, 0.95),
+  side_skirt: new THREE.Vector3(-0.22, 0.3, 1),
+  rear_bumper: new THREE.Vector3(-1, 0.42, 0.95),
 };
 
 export function createViewport(container) {
@@ -50,18 +56,19 @@ export function createViewport(container) {
   controls.addEventListener('change', render);
 
   let currentView = 'persp';
+  let focus = 'front_bumper';
   function setView(name) {
     currentView = name;
     const target = new THREE.Vector3(0, 0.62, 0);
     // Pull back far enough for the car to fit, including on portrait screens.
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const halfWidth = { persp: 2.55, front: 1.25, rear: 1.25, side: 2.5, top: camera.aspect < 1 ? 1.3 : 2.5 }[name];
+    const halfWidth = { persp: focus === 'side_skirt' ? 2.45 : 2.3, front: 1.25, rear: 1.25, side: 2.5, top: camera.aspect < 1 ? 1.3 : 2.5 }[name];
     const halfHeight = name === 'top' ? (camera.aspect < 1 ? 2.5 : 1.3) : 1.2;
     const dist = Math.max(halfWidth / (tan * camera.aspect), halfHeight / tan) + 1;
     // On a portrait screen, turn the top view so the car runs vertically.
     const dir = name === 'top' && camera.aspect < 1
       ? new THREE.Vector3(-0.0001, 1, 0)
-      : VIEWS[name];
+      : VIEWS[name] ?? FOCUS[focus];
     camera.position.copy(dir).normalize().multiplyScalar(dist).add(target);
     controls.target.copy(target);
     controls.update();
@@ -87,6 +94,9 @@ export function createViewport(container) {
   return {
     scene,
     render,
+    setFocus(slot) {
+      focus = slot;
+    },
     setView(name) {
       userMoved = false;
       setView(name);

@@ -1,8 +1,9 @@
-// Geometry checks for every kit part on every car. Usage: npm run check [-- car-id]
-// Each car runs in its own process, at the same time, to keep the whole run short.
+// Geometry checks for every kit part on every car. Usage: npm run check [-- car-id [family]]
+// Every car and kit family runs in its own process, a few at a time, to keep the run short.
 // Also runs on made-up extreme cars, so an anchor mistake shows up before new bodies exist.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { audit } from '../src/geometry/panel.js';
@@ -10,6 +11,7 @@ import { createCar } from '../src/viewport/car.js';
 import { kits, SLOTS } from '../src/kits/index.js';
 import { rampAngle } from '../src/kits/limits.js';
 
+const parts = JSON.parse(fs.readFileSync(new URL('../src/data/parts.json', import.meta.url)));
 const cars = JSON.parse(fs.readFileSync(new URL('../src/data/cars.json', import.meta.url)));
 
 const variant = (id, dimensions, shape, anchors) => {
@@ -34,20 +36,49 @@ const stress = [
     { front_bumper: { seamCenter: 0.68, seamArch: 0.68 }, side_skirt: { seamFront: 0.38, seamRear: 0.4 }, rear_bumper: { seamCenter: 0.7, seamArch: 0.68 } }),
 ];
 
+// The catalog and the generators must describe the same parts.
+function checkCatalog() {
+  const out = [];
+  const ids = new Set();
+  for (const p of parts) {
+    if (ids.has(p.id)) out.push(`id ganda ${p.id}`);
+    ids.add(p.id);
+    if (!kits[p.family]?.[p.slot]) out.push(`${p.id} tidak punya generator`);
+    for (const key of ['name', 'compatibility', 'price']) if (!p[key]?.length) out.push(`${p.id} tanpa ${key}`);
+  }
+  for (const f of Object.keys(kits)) for (const s of SLOTS) {
+    if (!parts.some((p) => p.family === f && p.slot === s)) out.push(`${f}/${s} tidak ada di parts.json`);
+  }
+  return out;
+}
+
 const all = [...cars, ...stress];
-const only = process.argv[2];
+const [only, onlyFamily] = process.argv.slice(2);
 if (!only) {
-  const runs = await Promise.all(all.map((car) => new Promise((done) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), car.id]);
+  const jobs = all.flatMap((car) => Object.keys(kits).map((family) => [car.id, family]));
+  const run = (args) => new Promise((done) => {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args]);
     let text = '';
     child.stdout.on('data', (b) => { text += b; });
     child.stderr.on('data', (b) => { text += b; });
     child.on('close', (code) => done({ text, code }));
-  })));
+  });
+  const runs = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      runs[i] = await run(jobs[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.floor(os.cpus().length / 2)) }, worker));
+  const problems = checkCatalog();
+  for (const p of problems) console.log(`GAGAL katalog: ${p}`);
+  if (!problems.length) console.log(`ok    katalog: ${parts.length} part, semua punya generator`);
   for (const r of runs) process.stdout.write(r.text);
   const bad = runs.filter((r) => r.code).length;
-  console.log(bad ? `\n${bad} mobil punya cek gagal` : '\nSemua cek lolos');
-  process.exit(bad ? 1 : 0);
+  console.log(bad || problems.length ? `\n${bad} dari ${runs.length} kombinasi mobil + kit gagal` : '\nSemua cek lolos');
+  process.exit(bad || problems.length ? 1 : 0);
 }
 const selected = all.filter((c) => c.id === only);
 if (!selected.length) {
@@ -96,14 +127,14 @@ for (const car of selected) {
   const model = createCar(car);
   const { limits: L, surface, anchors } = model;
   const d = car.dimensions;
-  console.log(`\n${car.id}`);
+  console.log(`\n${car.id}${onlyFamily ? ` + ${onlyFamily}` : ''}`);
   const nan = [];
   model.root.updateMatrixWorld(true);
   vertices(model.root, (v) => { if (!Number.isFinite(v.x + v.y + v.z)) nan.push(v); });
   report(!nan.length, 'semua titik valid');
   console.log(`        total mobil ${triangles(model.root)} segitiga`);
 
-  for (const family of Object.keys(kits)) {
+  for (const family of Object.keys(kits).filter((f) => !onlyFamily || f === onlyFamily)) {
     for (const slot of SLOTS) {
       model.setPart(slot, family);
       const part = model.mounted[slot];
@@ -150,22 +181,53 @@ for (const car of selected) {
       report(!problems.length, `${family}/${slot}: ${n} segitiga, clearance ${(box.min.y * 100).toFixed(1)} cm, celah maks ${(gap * 1000).toFixed(1)} mm${extra}${problems.length ? ' -> ' + problems.join(', ') : ''}`);
     }
 
-    // Nothing may be see-through: shoot rays at the whole perimeter.
+    // Nothing may be see-through: shoot level rays at the whole perimeter. All rays of one
+    // row share a height, so each row is solved exactly in 2D on a slice through the car.
     model.root.updateMatrixWorld(true);
-    const targets = model.root.children.filter((c) => c.name !== 'wheels');
-    const ray = new THREE.Raycaster();
+    const tris = [];
+    for (const c of model.root.children) {
+      if (c.name === 'wheels') continue;
+      c.traverse((o) => {
+        if (!o.isMesh) return;
+        const p = o.geometry.attributes.position;
+        const pts = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
+        const at = (i) => pts[o.geometry.index ? o.geometry.index.getX(i) : i];
+        const n = o.geometry.index?.count ?? p.count;
+        for (let i = 0; i < n; i += 3) tris.push([at(i), at(i + 1), at(i + 2)]);
+      });
+    }
     let open = 0;
     let rays = 0;
     let worst = null;
-    for (let i = 0; i < 260; i++) {
-      const s = -surface.S + (2 * surface.S * (i + 0.37)) / 260;
-      for (let y = surface.base + 0.03; y < surface.topAt(s) + 0.02; y += 0.0217) {
-        const from = new THREE.Vector3(...surface.wall.point(s, y, 0.3));
-        const to = new THREE.Vector3(...surface.wall.point(s, y, 0));
-        ray.set(from, to.sub(from).normalize());
-        ray.far = 0.9;
+    for (let y = surface.base + 0.03; y < surface.hl; y += 0.0217) {
+      const cuts = [];
+      for (const t of tris) {
+        const hit = [];
+        for (let i = 0; i < 3; i++) {
+          const [p, q] = [t[i], t[(i + 1) % 3]];
+          if (p.y < y !== q.y < y) {
+            const k = (y - p.y) / (q.y - p.y);
+            hit.push(p.x + (q.x - p.x) * k, p.z + (q.z - p.z) * k);
+          }
+        }
+        if (hit.length === 4) cuts.push(hit);
+      }
+      for (let i = 0; i < 260; i++) {
+        const s = -surface.S + (2 * surface.S * (i + 0.37)) / 260;
+        if (y >= surface.topAt(s) + 0.02) continue;
+        const from = surface.wall.point(s, y, 0.3);
+        const to = surface.wall.point(s, y, -0.6);
+        const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
         rays++;
-        if (!ray.intersectObjects(targets, true).length) { open++; worst ??= from; if (process.env.DEBUG_RAYS) console.log('ray', s, y, from.toArray()); }
+        const blocked = cuts.some(([x0, z0, x1, z1]) => {
+          const s0 = dx * (z0 - from[2]) - dz * (x0 - from[0]);
+          const s1 = dx * (z1 - from[2]) - dz * (x1 - from[0]);
+          if (s0 < 0 === s1 < 0) return false;
+          const k = s0 / (s0 - s1);
+          const along = ((x0 + (x1 - x0) * k - from[0]) * dx + (z0 + (z1 - z0) * k - from[2]) * dz) / (dx * dx + dz * dz);
+          return along >= 0 && along <= 1;
+        });
+        if (!blocked) { open++; worst ??= new THREE.Vector3(...from); }
       }
     }
     report(!open, `${family}: ${open} dari ${rays} sinar tembus${worst ? ` (contoh dekat ${worst.toArray().map((v) => v.toFixed(2))})` : ''}`);
@@ -176,7 +238,7 @@ for (const car of selected) {
   let meshes = 0;
   old.traverse((o) => { if (o.isMesh) { meshes++; o.geometry.addEventListener('dispose', () => freed++); } });
   model.setWireframe(true);
-  model.setPart('front_bumper', 'standard');
+  model.setPart('front_bumper', old.userData.family === 'standard' ? 'jalan' : 'standard');
   let solid = 0;
   model.root.traverse((o) => { if (o.isMesh && !o.material.wireframe) solid++; });
   report(!solid && freed === meshes && !old.parent, `ganti part saat wireframe: ${solid} mesh salah mode, ${freed}/${meshes} geometri lama dibebaskan`);

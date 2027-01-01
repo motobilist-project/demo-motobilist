@@ -2,7 +2,7 @@ import { gauss, lerp, smoothstep } from '../geometry/curve.js';
 import { panel, sweep } from '../geometry/panel.js';
 import { mesh } from '../viewport/materials.js';
 import { RIM } from './anchors.js';
-import { bar, bumperPoint, group, mirrored, recess, rounded, symmetric } from './tools.js';
+import { bar, bumperPoint, group, mirrored, recess, rounded, symmetric, undertray } from './tools.js';
 
 // Factory-look parts. Deliberately quiet, so every kit reads as a change.
 
@@ -16,7 +16,7 @@ function frontBumper(anchor) {
   const skin = panel(chart, anchor.outline(), {
     holes: [mouth], out, grid: [0.06, 0.04], rim: RIM, holeRim: 0.02,
   });
-  const shell = mesh(panel(chart, mouth, { out: -depth, grid: [0.1, 0.08] }), 'trim');
+  const shell = recess(chart, mouth, depth);
   const bars = [0.34, 0.46, 0.58].map((f) => {
     const w = P(lerp(0.615, 0.5, (f - 0.22) / 0.48), f)[0];
     return bar(chart, -w, w, (a) => lerp(anchor.bottom(a), anchor.seam(a), f), 0.01, { out: -0.018, depth: 0.03 });
@@ -39,16 +39,12 @@ function rearBumper(anchor) {
   const edge = (a) => lerp(anchor.bottom(a), anchor.seam(a), 0.34 * (1 - smoothstep(inner, outer, Math.abs(a))));
   const reflector = rounded([P(0.66, 0.56), P(0.86, 0.56), P(0.86, 0.5), P(0.66, 0.5)], 0.008);
   const crease = (a, y) => 0.006 * gauss((y - lerp(anchor.bottom(a), anchor.seam(a), 0.72)) / anchor.height, 0.1);
-  const n = 20;
-  const valance = [];
-  for (let i = 0; i <= n; i++) { const a = lerp(-outer, outer, i / n); valance.push([a, anchor.bottom(a) + 0.002]); }
-  for (let i = n; i >= 0; i--) { const a = lerp(-outer, outer, i / n); valance.push([a, edge(a) + 0.012]); }
   const skin = panel(chart, anchor.outline(edge), {
     holes: [reflector, mirrored(reflector)], out: crease, grid: [0.06, 0.04], rim: RIM, holeRim: 0.01,
   });
   return group('standard-rear',
     mesh(skin, 'paint'),
-    mesh(panel(chart, valance, { out: -0.018, grid: [0.08, 0.05], rim: RIM }), 'trim'),
+    undertray(anchor, outer, edge, 0.018),
     [reflector, mirrored(reflector)].map((c) => recess(chart, c, 0.008, 'lens')));
 }
 

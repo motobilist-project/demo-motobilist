@@ -157,7 +157,7 @@ function details(surface, anchors, d) {
     return [[-0.05, y + 0.01], lerp2([-0.03, y + 0.02], [-0.004, y + 0.016], k), lerp2([-0.03, y + 0.03], [0.006, y + 0.05], k),
       lerp2([-0.035, y + 0.032], [-0.006, y + 0.062], k), [-0.12, y + 0.045]];
   };
-  g.push(mesh(sweep(surface.wall, S - half, S + half, lip, { steps: 40 }), 'paint', 'ducktail'));
+  g.push(mesh(sweep(surface.wall, S - half, S + half, lip, { steps: 44, ends: true }), 'paint', 'ducktail'));
 
   // Blank number plate between the tail lamps.
   const plateY = lerp(rb.seam(0), surface.topAt(S), 0.44);

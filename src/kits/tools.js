@@ -43,9 +43,18 @@ export function bar(chart, a0, a1, yFn, thickness, { out = 0, depth = 0.02, mate
   return mesh(panel(chart, [...lo, ...hi.reverse()], { out, rim: depth, grid: [0.08, 0.1] }), material);
 }
 
-// Upright plate standing out of a bumper, for diffuser fins. profile = [[out, y], ...].
-export const fin = (chart, a, profile, thickness, material = 'paint') =>
-  mesh(sweep(chart, a - thickness / 2, a + thickness / 2, profile, { steps: 1 }), material);
+// Diffuser fin growing out of the undertray: it follows the tray from top to bottom, ends
+// flush with its lower edge, and stands `stand` proud of it at the bottom.
+export function fin(anchor, a, edge, tray, stand, thickness, material = 'paint') {
+  const lo = anchor.bottom(a) + 0.002;
+  const hi = edge(a) - 0.004;
+  const front = [1, 0.66, 0.33, 0.12, 0].map((f) => {
+    const y = lerp(lo, hi, f);
+    return [tray(a, y) + stand * (1 - f) ** 0.8 * (f === 0 ? 0.7 : 1) + 0.002, y];
+  });
+  const back = [...front].reverse().map(([, y]) => [tray(a, y) - 0.02, y]);
+  return mesh(sweep(anchor.chart, a - thickness / 2, a + thickness / 2, [...front, ...back], { steps: 1 }), material);
+}
 
 // Straight round bar between two points.
 export function rod(p, q, radius, material = 'rim') {

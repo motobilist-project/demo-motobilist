@@ -29,6 +29,7 @@ export function createViewport(container) {
   controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
   controls.minDistance = 3;
   controls.maxDistance = 30;
+  controls.maxPolarAngle = Math.PI / 2; // stay above the floor
 
   // Floor grid and axis lines, all grayscale.
   const grid = new THREE.GridHelper(20, 20, '#525252', '#4a4a4a');

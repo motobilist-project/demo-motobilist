@@ -73,7 +73,7 @@
       "note": "17 cm menjaga kesan tinggi. Sudut pabrikan sekitar 16 derajat, dengan splitter tersisa sekitar 13"
     },
     "overfender": {"width": 0.055, "thickness": 0.014},
-    "style": {"headlamp": "slim", "taillamp": "hook", "doors": 4, "pillarX": -0.18, "sideGlassEnd": -1.74, "spokes": 6, "splitSpokes": true, "roofRails": true},
+    "style": {"headlamp": "slim", "taillamp": "hook", "doors": 4, "pillarX": -0.18, "sideGlassEnd": -1.5, "spokes": 6, "splitSpokes": true, "roofRails": true},
     "factory": {
       "openings": [{"outline": [[0.46, 0.92], [0.42, 0.46]], "bars": [0.57, 0.69, 0.81], "radius": 0.03}, {"outline": [[0.5, 0.27], [0.44, 0.1]], "radius": 0.02}],
       "cladding": 0.27,
@@ -82,8 +82,8 @@
     },
     "shape": {
       "shoulder": {"nose": 0.94, "frontAxle": 1.01, "cowl": 1.05, "rearAxle": 1.08, "tail": 1.085},
-      "cowlX": 0.9,
-      "cabin": {"frontX": 1.08, "headerX": 0.42, "peakX": -0.3, "roofEndX": -1.9, "rearX": -2.11, "height": 1.68, "roofDrop": 0.05, "squareness": 3.7}
+      "cowlX": 0.77,
+      "cabin": {"frontX": 0.94, "headerX": 0.27, "peakX": -0.3, "roofEndX": -1.9, "rearX": -2.11, "height": 1.68, "roofDrop": 0.05, "squareness": 3.7}
     },
     "anchors": {
       "front_bumper": {"seamCenter": 0.7, "seamArch": 0.68},

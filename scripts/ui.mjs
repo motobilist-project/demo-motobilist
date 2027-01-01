@@ -59,7 +59,7 @@ async function switching() {
     await key('family-warisan');
     for (const body of ['suv', 'hatchback', 'coupe']) {
       await key(`body-${body}`);
-      assert.equal(await tabs(), 'Bilah A,Warisan A,Standar,Tidak ada');
+      assert.equal(await tabs(), 'Modern Cut A,Old Style A,Standar,Tidak ada');
       assert.equal(await pressed(`body-${body}`), 'true');
     }
   });
@@ -224,7 +224,7 @@ async function address() {
       await quiz.waitForSelector('[data-ready=solid]');
       assert((await quiz.innerText('header')).includes(name));
       assert.deepEqual(await quiz.$$eval('.strip', (r) => r.map((x) => x.querySelectorAll('figure').length)), [5, 5, 5]);
-      assert(!/jalan|lintasan|bilah|warisan/i.test(await quiz.content()), 'nama kit bocor');
+      assert(!/jalan|lintasan|bilah|warisan|street road|sporty|modern cut|old style/i.test(await quiz.content()), 'nama kit bocor');
       await quiz.close();
     }
   });

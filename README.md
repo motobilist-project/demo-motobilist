@@ -17,7 +17,7 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
 
     npm run check     # semua kit di semua mobil: batas desain, segitiga, celah, ruang roda, katalog
     npm run check -- coupe-01 campuran   # hanya 8 kombinasi campuran dengan semua aksesori
-    npm run check -- suv-01 alur         # hanya sambungan tiga alur WARISAN
+    npm run check -- suv-01 alur         # hanya sambungan tiga alur Old Style
     npm run check -- suv-01 aksesori     # semua aksesori di semua kit
     npm run ui        # build lalu uji halamannya: memori, render, tata letak HP, kecepatan (butuh Chrome)
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
@@ -38,7 +38,7 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/data/cars.json`: dimensi, bentuk, dan tinggi garis sambungan tiap mobil.
   Semua angkanya ASUMSI. Blok `limits` di sini berisi batas desain mobil itu, juga ASUMSI dan
   bukan batas hukum.
-  Blok `kits` berisi penyesuaian kit untuk mobil itu (misalnya tinggi grille Jalan A dan panel bawah
+  Blok `kits` berisi penyesuaian kit untuk mobil itu (misalnya tinggi grille Street Road A dan panel bawah
   gelap di SUV). Tanpa blok ini kit memakai ukuran aslinya.
 - `src/data/limits.json`: nilai cadangan kalau sebuah mobil tidak punya batas sendiri, dan batas
   jumlah segitiga.
@@ -58,6 +58,9 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/app.js`: konfigurator dan panel library. `src/uji.js`: halaman uji tanpa label.
 - `src/viewport/install.js`: animasi part baru masuk dari arah pemasangannya.
 - `src/geometry/`: pembuat panel melengkung dari pola datar.
+
+Nama kit di aplikasi dan nama internalnya (id dan file): Street Road = `jalan`, Sporty = `lintasan`,
+Modern Cut = `bilah`, Old Style = `warisan`.
 
 Slot: `front_bumper`, `side_skirt`, `rear_bumper`.
 

@@ -94,7 +94,12 @@ async function captureTest(file, width, height, scale, body = bodies[0]) {
 }
 
 // Same camera and picture size as the drawings in referensi/, placed next to them.
-const REFERENCES = { 'jalan-b': /^Kit[ _]Jalan[ _]B\./i, 'lintasan-b': /^Kit[ _]Lintasan[ _]B\./i };
+const REFERENCES = {
+  'jalan-b': /^Kit[ _]Jalan[ _]B\./i,
+  'jalan-c': /^Kit[ _]Jalan[ _]C\./i,
+  'lintasan-b': /^Kit[ _]Lintasan[ _]B\./i,
+  'lintasan-c': /^Kit[ _]Lintasan[ _]C\./i,
+};
 async function captureReference(kit, file) {
   const page = await open(1664, 1000, 1);
   const { family, variant } = kits.find((p) => p.kit === kit);

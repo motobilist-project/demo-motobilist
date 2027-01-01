@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { smoothCurve } from '../geometry/curve.js';
 
 // Procedural matcap, so there is no third-party texture to license.
 function makeMatcap(base, light, dark) {
@@ -8,9 +9,13 @@ function makeMatcap(base, light, dark) {
   c.width = c.height = 256;
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(96, 80, 8, 128, 128, 150);
-  grad.addColorStop(0, light);
-  grad.addColorStop(0.55, base);
-  grad.addColorStop(1, dark);
+  // Blend through the three tones without a kink, which would show up as a stripe.
+  const tone = [light, base, dark].map((hex) => parseInt(hex.slice(1, 3), 16));
+  const ramp = smoothCurve([[0, tone[0]], [0.55, tone[1]], [1, tone[2]]], 0.16);
+  for (let i = 0; i <= 32; i++) {
+    const v = ramp(i / 32).toFixed(1);
+    grad.addColorStop(i / 32, `rgb(${v} ${v} ${v})`);
+  }
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);

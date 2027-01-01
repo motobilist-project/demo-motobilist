@@ -1,4 +1,4 @@
-import { clamp, curve, gauss, lerp, segment, smoothstep } from '../geometry/curve.js';
+import { clamp, curve, gauss, lerp, segment, smoothCurve, smoothstep } from '../geometry/curve.js';
 
 // Mathematical body surface. Everything visible on the car, including every kit part,
 // is projected through these charts, so parts cannot drift away from the body.
@@ -7,6 +7,7 @@ import { clamp, curve, gauss, lerp, segment, smoothstep } from '../geometry/curv
 //
 // wall  (s, y)  s runs around the car in plan view: 0 = front centre, S = rear centre,
 //               positive on the +Z side. Periodic, so parts may cross either centre line.
+// side  (s, y)  wall, continued over the shoulder radius above the shoulder line.
 // deck  (x, z)  hood and trunk lid.
 // cabin (x, w)  greenhouse, w = signed angle from the roof centre (0) to the beltline (1).
 
@@ -81,16 +82,16 @@ export function createSurface(car) {
   ]);
 
   // Section shapes, as inset from the widest line against relative height 0..1.
-  const nose = curve([[0, 0.05], [0.2, 0.014], [0.42, 0], [0.7, 0.012], [0.86, 0.035], [1, 0.075]]);
-  const tail = curve([[0, 0.075], [0.22, 0.03], [0.45, 0], [0.6, 0.006], [0.68, 0.034], [0.88, 0.03], [1, 0.006]]);
-  const flank = curve([[0, 0.03], [0.22, 0.014], [0.5, 0], [0.66, 0.001], [0.73, 0.013], [0.88, 0.022], [1, 0.045]]);
+  const nose = smoothCurve([[0, 0.05], [0.4, 0], [0.75, 0.018], [1, 0.075]], 0.09);
+  const tail = smoothCurve([[0, 0.075], [0.22, 0.03], [0.45, 0], [0.68, 0.03], [0.88, 0.028], [1, 0.006]], 0.05);
+  const flank = smoothCurve([[0, 0.034], [0.5, 0], [0.8, 0.014], [1, 0.045]], 0.1);
   const rel = (y, top) => (y - base) / (top - base);
 
   const inset = (x, nx, nz, y) => {
     const end = nx > 0 ? nose(rel(y, sh.shoulder.nose)) : tail(rel(y, sh.shoulder.tail));
     const t = rel(y, shoulder(x));
     // Scooped doors between the wheels.
-    const scoop = 0.016 * gauss(t - 0.36, 0.2) * smoothstep(axle - archR - 0.02, axle - archR - 0.4, Math.abs(x));
+    const scoop = 0.009 * gauss(t - 0.34, 0.26) * smoothstep(axle - archR - 0.02, axle - archR - 0.4, Math.abs(x));
     return nx * nx * end + nz * nz * (flank(t) + scoop);
   };
 
@@ -155,35 +156,50 @@ export function createSurface(car) {
   };
   const deck = { point: (x, z, out = 0) => [x, deckY(x, z) + out, z] };
 
-  // Shoulder radius, joining wall and deck. Chart (s, t) with t from 0 to 1.
-  const lean = 0.3;
-  const shoulderBand = {
-    point(s, t, out = 0) {
-      const th = lerp(lean, Math.PI / 2, t);
+  // Shoulder radius. It starts at the exact lean of the wall, so the joint has no crease.
+  const leanAt = (s) => {
+    const [a] = wrap(s);
+    const [x, , nx, nz] = outline(a);
+    const y = topAt(s);
+    return Math.atan((inset(x, nx, nz, y) - inset(x, nx, nz, y - 0.004)) / 0.004);
+  };
+  const SHOULDER_ARC = SHOULDER * 1.4; // height range used for the shoulder on the side chart
+  const side = {
+    point(s, y, out = 0) {
+      const top = topAt(s);
+      if (y <= top) return wall.point(s, y, out);
+      const lean = leanAt(s);
+      const th = lerp(lean, Math.PI / 2, Math.min(1, (y - top) / SHOULDER_ARC));
       const k = (Math.cos(lean) - Math.cos(th)) / Math.cos(lean);
       const h = (Math.sin(th) - Math.sin(lean)) / (1 - Math.sin(lean));
-      const y = topAt(s);
-      const p = wall.point(s, y, -SHOULDER * k + out * Math.cos(th));
-      p[1] = y + SHOULDER * h + out * Math.sin(th);
+      const p = wall.point(s, top, -SHOULDER * k + out * Math.cos(th));
+      p[1] = top + SHOULDER * h + out * Math.sin(th);
       return p;
     },
+    topAt: (s) => topAt(s) + SHOULDER_ARC,
   };
+  // Deck outline, reaching a little past the shoulder so the joint is covered.
+  const deckLoop = edge.map((_, i) => {
+    const s = (S * i) / N;
+    const p = wall.point(s, topAt(s), -SHOULDER + 0.006);
+    return [p[0], i === 0 || i === N ? 0 : p[2]];
+  });
 
   // Greenhouse: roof line along the centre, superellipse section across.
   const c = sh.cabin;
   const beltY = (x) => edgeAt(x)[0] - 0.02;
-  const roof = curve([
+  const roof = smoothCurve([
     [c.frontX, beltY(c.frontX)],
     [lerp(c.frontX, c.headerX, 0.5), lerp(beltY(c.frontX), c.height, 0.575)],
     [c.headerX, c.height - 0.035],
     [c.peakX, c.height],
     [lerp(c.peakX, c.rearX, 0.45), c.height - 0.3 * (c.height - beltY(c.rearX)) * (c.rearFullness ?? 1)],
     [c.rearX, beltY(c.rearX)],
-  ]);
+  ], 0.07);
   const hw = d.width / 2;
-  const cabinHalf = curve([
-    [c.frontX, hw - 0.2], [c.headerX, hw - 0.135], [c.peakX - 0.3, hw - 0.135], [c.rearX, hw - 0.3],
-  ]);
+  const cabinHalf = smoothCurve([
+    [c.frontX, hw - 0.2], [c.headerX, hw - 0.135], [c.peakX - 0.3, hw - 0.135], [c.rearX, hw - 0.26],
+  ], 0.12);
   const cabin = {
     point(x, w, out = 0) {
       const raw = (u, v) => {
@@ -205,6 +221,6 @@ export function createSurface(car) {
   };
 
   return {
-    S, base, archR, axle, hl, shoulder, topAt, sAtX, sAtZ, outline, wall, deck, shoulderBand, cabin, edge, edgeAt, beltY, roof,
+    S, base, archR, axle, hl, shoulder, topAt, sAtX, sAtZ, outline, wall, side, deck, deckLoop, cabin, edge, edgeAt, beltY, roof,
   };
 }

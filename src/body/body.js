@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../geometry/curve.js';
 import { panel, strip, sweep } from '../geometry/panel.js';
+import { rounded } from '../geometry/shape.js';
 import { GAP, RIM } from '../kits/anchors.js';
 import { mesh } from '../viewport/materials.js';
 import { buildWheel } from './wheel.js';
@@ -40,13 +41,14 @@ function sidePanel(surface, anchors, d, side) {
     ...range(12, (t) => { const x = lerp(sk.end, -sk.end, t); return atX([x, sk.seam(x) + GAP]); }),
     ...archTop(surface, d, -axle, cr, rb.seam(rb.seamEnd) + GAP).map(atX),
     ...range(16, (t) => { const a = rb.seamEnd * (1 - t); return q(S - a, rb.seam(a) + GAP); }).slice(1),
-    ...range(60, (t) => q(S * (1 - t), surface.topAt(S * (1 - t)))),
+    ...range(90, (t) => q(S * (1 - t), surface.side.topAt(S * (1 - t)))),
   ];
   const head = headlamp(surface, fb).map(([s, y]) => q(s, y));
   const tail = taillamp(surface, rb).map(([s, y]) => q(s, y));
   const onCentre = (p, r) => Math.abs(p[0] - r[0]) < 1e-6 && (Math.abs(p[0]) < 1e-6 || Math.abs(Math.abs(p[0]) - S) < 1e-6);
-  return mesh(panel(surface.wall, line, {
-    holes: [head, tail], grid: [0.07, 0.035], rim: RIM, skipRim: onCentre,
+  const onTop = (p, r) => [p, r].every((v) => v[1] > surface.topAt(v[0]) + 0.01);
+  return mesh(panel(surface.side, line, {
+    holes: [head, tail], grid: [0.07, 0.03], rim: RIM, skipRim: (p, r) => onCentre(p, r) || onTop(p, r),
   }), 'paint', `side-${side > 0 ? 'l' : 'r'}`);
 }
 
@@ -109,16 +111,9 @@ function lamps(surface, anchors, side) {
 }
 
 function deckPanels(surface) {
-  const loop = [...surface.edge.map((p) => [p[0], p[2]]), ...surface.edge.slice(1, -1).reverse().map((p) => [p[0], -p[2]])];
-  const S = surface.S;
-  // The shoulder tucks slightly under both neighbours, so no hairline shows at the joints.
-  const ring = range(150, (t) => [S * (2 * t - 1), -0.1]);
-  const shoulder = [...ring, ...[...ring].reverse().map(([s]) => [s, 1.1])];
-  const tuck = (s, t) => -0.0006 - 0.03 * Math.max(0, -t, t - 1);
-  return [
-    mesh(panel(surface.deck, loop, { grid: [0.1, 0.07] }), 'paint', 'deck'),
-    mesh(panel(surface.shoulderBand, shoulder, { grid: [0.06, 0.2], out: tuck }), 'paint', 'shoulder'),
-  ];
+  const half = surface.deckLoop;
+  const loop = [...half, ...half.slice(1, -1).reverse().map(([x, z]) => [x, -z])];
+  return [mesh(panel(surface.deck, loop, { grid: [0.1, 0.07] }), 'paint', 'deck')];
 }
 
 // Shut lines and small exterior details.
@@ -131,14 +126,12 @@ function details(surface, anchors, d) {
   const doorR = (t) => lerp(-0.42, -0.56, t ** 1.6);
   for (const side of [1, -1]) {
     for (const door of [doorF, doorR]) {
-      const path = range(14, (t) => {
+      const path = range(18, (t) => {
         const x = door(t);
         const s = surface.sAtX(x);
-        return [side * s, lerp(sk.seam(x), surface.topAt(s), t)];
+        return [side * s, lerp(sk.seam(x), surface.side.topAt(s), t)];
       });
-      g.push(mesh(strip(surface.wall, path, W, OUT, [0.07, 0.035]), 'trim'));
-      const top = surface.sAtX(door(1));
-      g.push(mesh(strip(surface.shoulderBand, range(6, (t) => [side * top, t]), W, OUT, [0.06, 0.25]), 'trim'));
+      g.push(mesh(strip(surface.side, path, W, OUT, [0.07, 0.03]), 'trim'));
     }
     // Flush door handle.
     const s0 = surface.sAtX(-0.22);
@@ -194,29 +187,29 @@ function cabinPanels(surface, car) {
     ...range(10, (t) => [wsTop + 0.05 * Math.sin(Math.PI * t) * 0.6, lerp(-wsW(1), wsW(1), t)]).slice(1, -1),
     ...range(10, (t) => [lerp(wsTop, wsBase, t), wsW(1 - t)]),
   ];
+  // Rear glass: framed by paint all around, so the pillars run down into the trunk lid.
   const rgTop = lerp(c.peakX, b, 0.36);
-  const rgW = (t) => lerp(0.56, 0.62, t);
-  const rearGlass = [
-    ...range(8, (t) => [lerp(rgTop, b + 0.06, t), rgW(t)]),
-    ...range(8, (t) => [lerp(b + 0.06, rgTop, t), -rgW(1 - t)]),
-  ];
+  const rgEnd = lerp(b, c.peakX, 0.13);
+  const rgW = (t) => lerp(0.55, 0.47, t);
+  const rearGlass = rounded([[rgTop, rgW(0)], [rgEnd, rgW(1)], [rgEnd, -rgW(1)], [rgTop, -rgW(0)]], [0.09, 0.1, 0.1, 0.09], 6);
   const sgF = a - 0.2;
-  const sgR = lerp(c.peakX, b, 0.52);
+  const sgR = lerp(c.peakX, b, 0.5);
+  // Side glass: the upper edge falls in one line to a narrow rounded end at the rear pillar.
   const side = (k) => [
-    ...range(14, (t) => [lerp(sgF, sgR, t), k * (0.955 - 0.05 * t * t)]),
-    ...range(14, (t) => {
-      const u = lerp(sgR + 0.06, sgF - 0.02, t);
+    ...range(14, (t) => [lerp(sgF, sgR, t), k * lerp(0.955, 0.93, t * t)]),
+    ...range(20, (t) => {
+      const u = lerp(sgR - 0.012, sgF - 0.02, t);
       const front = clamp((u - c.headerX) / (sgF - c.headerX), 0, 1);
-      const rear = clamp((c.peakX - u) / (c.peakX - sgR), 0, 1);
-      return [u, k * (0.67 + 0.19 * front ** 1.3 + 0.13 * rear ** 2.2)];
+      const rear = clamp((c.peakX + 0.1 - u) / (c.peakX + 0.1 - sgR), 0, 1);
+      return [u, k * (0.67 + 0.19 * front ** 1.3 + 0.235 * rear ** 2)];
     }),
   ];
   const holes = [windshield, rearGlass, side(1), side(-1)];
-  const g = [mesh(panel(chart, shell, { holes, grid: [0.09, 0.07], rim: (x, w) => (Math.abs(w) < 0.999 ? 0.012 : 0) }), 'paint', 'roof')];
-  for (const h of holes) g.push(mesh(panel(chart, h, { out: -0.008, grid: [0.09, 0.07] }), 'glass'));
+  const g = [mesh(panel(chart, shell, { holes, grid: [0.09, 0.07], rim: (x, w) => (Math.abs(w) < 0.999 ? 0.006 : 0) }), 'paint', 'roof')];
+  for (const h of holes) g.push(mesh(panel(chart, h, { out: -0.004, grid: [0.09, 0.07] }), 'glass'));
   // B pillar in front of the side glass.
   for (const k of [1, -1]) {
-    g.push(mesh(strip(chart, range(6, (t) => [lerp(-0.56, -0.5, t), k * lerp(0.94, 0.68, t)]), 0.045, -0.004, [0.09, 0.07]), 'trim'));
+    g.push(mesh(strip(chart, range(6, (t) => [lerp(-0.56, -0.5, t), k * lerp(0.94, 0.68, t)]), 0.045, -0.002, [0.09, 0.07]), 'trim'));
   }
   return g;
 }
@@ -239,16 +232,23 @@ function mirror(surface, car, side) {
   shell.computeVertexNormals();
   const housing = mesh(shell, 'paint');
   const cx = x - 0.03;
-  const cy = foot[1] + 0.062;
-  const cz = foot[2] + side * 0.125;
+  const cy = foot[1] + 0.07;
+  const cz = foot[2] + side * 0.13;
   housing.position.set(cx, cy, cz);
   const glass = mesh(new THREE.PlaneGeometry(0.15, 0.072), 'glass');
   glass.rotation.y = -Math.PI / 2;
   glass.position.set(cx - 0.041, cy, cz);
-  const arm = mesh(new THREE.BoxGeometry(0.07, 0.026, 0.12), 'trim');
-  arm.position.set(cx + 0.005, foot[1] + 0.03, foot[2] + side * 0.035);
-  arm.rotation.x = side * -0.3;
-  return [housing, glass, arm];
+  // Body-coloured foot: wide on the door, rising into the underside of the housing.
+  const arm = new THREE.BoxGeometry(1, 1, 1);
+  const q = arm.attributes.position;
+  for (let i = 0; i < q.count; i++) {
+    const t = q.getZ(i) * side + 0.5; // 0 = door, 1 = housing
+    const len = lerp(0.15, 0.07, t);
+    const mid = lerp(foot[1] + 0.01, cy - 0.022, t);
+    q.setXYZ(i, lerp(x - 0.01, cx + 0.012, t) + q.getX(i) * len, mid + q.getY(i) * lerp(0.05, 0.045, t), foot[2] + side * lerp(-0.05, 0.12, t));
+  }
+  arm.computeVertexNormals();
+  return [housing, glass, mesh(arm, 'paint')];
 }
 
 // Dark inner structure: wheel wells, floor and backing behind the shut lines.

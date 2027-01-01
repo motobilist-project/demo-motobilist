@@ -11,12 +11,8 @@ function frontBumper(anchor) {
   const P = bumperPoint(anchor);
   const mouth = rounded(symmetric([P(0.5, 0.7), P(0.62, 0.22)]), 0.035);
   const depth = 0.07;
-  // Firm chin below the opening and a shallow hollow at each corner.
-  const corner = P(0.84, 0)[0];
-  const out = (a, y) => {
-    const f = (y - anchor.bottom(a)) / anchor.height;
-    return 0.008 * (1 - smoothstep(0.1, 0.2, f)) - 0.014 * gauss(f - 0.45, 0.2) * gauss(Math.abs(a) - corner, 0.13);
-  };
+  // Firm chin below the opening.
+  const out = (a, y) => 0.008 * (1 - smoothstep(0.06, 0.24, (y - anchor.bottom(a)) / anchor.height));
   const skin = panel(chart, anchor.outline(), {
     holes: [mouth], out, grid: [0.06, 0.04], rim: RIM, holeRim: 0.02,
   });

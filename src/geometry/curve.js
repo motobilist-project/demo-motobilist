@@ -45,3 +45,30 @@ export function curve(points) {
       + (3 * t2 - 2 * t3) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
   };
 }
+
+// Same curve with every bend softened (Gaussian average). Reflections show even small
+// kinks as stripes, so visible body sections use this instead of `curve`.
+export function smoothCurve(points, sigma) {
+  const base = curve(points);
+  const xs = points.map((p) => p[0]);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const e = (x1 - x0) * 1e-3;
+  const s0 = (base(x0 + e) - base(x0)) / e;
+  const s1 = (base(x1) - base(x1 - e)) / e;
+  // Continue straight past both ends so the average does not flatten them.
+  const ext = (x) => (x < x0 ? base(x0) + s0 * (x - x0) : x > x1 ? base(x1) + s1 * (x - x1) : base(x));
+  const table = [];
+  for (let i = 0; i <= 120; i++) {
+    const x = lerp(x0, x1, i / 120);
+    let sum = 0;
+    let weight = 0;
+    for (let k = -24; k <= 24; k++) {
+      const w = gauss(k / 8, Math.SQRT2);
+      sum += w * ext(x + (k / 8) * sigma);
+      weight += w;
+    }
+    table.push([x, sum / weight]);
+  }
+  return curve(table);
+}

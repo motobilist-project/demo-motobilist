@@ -1,5 +1,5 @@
 // Screenshots of the production build for every kit. Usage: npm run shots [-- bodi]
-// "bodi" only takes the standard parts on every car body. Sheets per body: kit-semua-<body>.png.
+// A body type ("suv") only takes all kits on that body. "bodi" only takes the standard parts on every car body. Sheets per body: kit-semua-<body>.png.
 // Uses the installed Chrome, so no browser download is needed.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 const parts = JSON.parse(fs.readFileSync('src/data/parts.json'));
 const bodies = JSON.parse(fs.readFileSync('src/data/cars.json')).map((c) => c.bodyType);
 const onlyBodies = process.argv[2] === 'bodi';
+const onlyBody = bodies.find((b) => b === process.argv[2]);
 const kits = [...new Map(parts.filter((p) => p.kit).map((p) => [p.kit, p])).values()];
 fs.mkdirSync('shots', { recursive: true });
 const server = await preview({ preview: { port: 4179, strictPort: false }, logLevel: 'error' });
@@ -136,7 +137,7 @@ const ids = kits.map((p) => p.kit);
 const DEVICES = { hp: [390, 844, 2], desktop: [1280, 800, 1] };
 // Small phones are the tight case for the 55% rule.
 const small = [[360, 640], [375, 667]];
-const jobs = [
+const jobs = onlyBody ? ids.map((id) => ['desktop', ...DEVICES.desktop, id, onlyBody]) : [
   ...bodies.slice(1).flatMap((body) => Object.entries(DEVICES).flatMap(([name, size]) => (onlyBodies || name === 'hp' ? ['standard'] : ids).map((id) => [name, ...size, id, body]))),
   ...(onlyBodies ? ['standard'] : ids).flatMap((id) => Object.entries(DEVICES).map(([name, size]) => [name, ...size, id])),
   // Bilah shows the A/B buttons, which makes it the fullest panel.
@@ -146,7 +147,7 @@ const jobs = [
 const sizes = [];
 const queue = [
   ...jobs.map((job, i) => async () => { sizes[i] = await capture(...job); }),
-  ...(onlyBodies ? [] : [...Object.entries(REFERENCES).flatMap(([kit, name]) => fs.readdirSync('referensi').filter((f) => name.test(f)).map((f) => () => captureReference(kit, f))),
+  ...(onlyBodies || onlyBody ? [] : [...Object.entries(REFERENCES).flatMap(([kit, name]) => fs.readdirSync('referensi').filter((f) => name.test(f)).map((f) => () => captureReference(kit, f))),
   () => captureTest('uji-hp', 390, 844, 2),
   () => captureTest('uji-semua', 1400, 940, 1),
     ...bodies.slice(1).map((b) => () => captureTest(`uji-${b}`, 1400, 940, 1, b))]),
@@ -162,7 +163,9 @@ const sizeOf = (name) => sizes[jobs.findIndex((j) => j[0] === name)];
 
 const main = ['3d-depan', '3d-samping', '3d-belakang'];
 const rows = bodies.map((b, i) => (i ? `${b}-standard` : 'standard'));
-await Promise.all([
+await Promise.all(onlyBody ? [
+  sheet(`kit-semua-${onlyBody}.png`, 'desktop', ids.map((id) => (onlyBody === bodies[0] ? id : `${onlyBody}-${id}`)), SHEET, 2100, sizeOf('desktop')),
+] : [
   sheet('bodi-hp.png', 'hp', rows, SHEET, 1170, sizeOf('hp')),
   sheet('bodi-desktop.png', 'desktop', rows, SHEET, 2400, sizeOf('desktop')),
   ...(onlyBodies ? [] : bodies.map((b, i) => sheet(`kit-semua-${b}.png`, 'desktop', ids.map((id) => (i ? `${b}-${id}` : id)), SHEET, 2100, sizeOf('desktop')))),

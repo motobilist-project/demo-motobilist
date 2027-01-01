@@ -2,7 +2,7 @@ import { clamp, lerp } from '../geometry/curve.js';
 import { panel } from '../geometry/panel.js';
 import { mesh } from '../viewport/materials.js';
 import { RIM } from './anchors.js';
-import { bar, belt, beltOpening, exhaust, group, recess, rounded, HAS_EXHAUST, withMounts } from './tools.js';
+import { bar, belt, beltOpening, cladding, exhaust, group, recess, rounded, HAS_EXHAUST, withMounts } from './tools.js';
 
 // WARISAN: 90s coupe. Three parallel grooves run around the car at one height.
 // A keeps the belt whole below the mouth. B runs the belt into soft dark openings, where
@@ -21,7 +21,11 @@ function circle(a, y, r, n = 28) {
 }
 
 // Lower edge low enough to leave paint below the belt.
-const lowEdge = (anchor) => Math.max(Math.min(anchor.bottom(anchor.edgeEnd), anchor.belt.heights[0] - anchor.belt.width / 2 - 0.02 * anchor.scale), anchor.lowest(0.012));
+const lowEdge = (anchor) => Math.max(Math.min(anchor.bottom(anchor.edgeEnd), anchor.belt.heights[0] - anchor.belt.width / 2 - 0.02 * anchor.scale - (anchor.tune.lowerBand ?? 0)), anchor.lowest(0.012));
+
+// Cars with dark factory cladding keep it below the belt, at one height around the car.
+const paintEdge = (anchor, low) => (anchor.tune.lowerBand ? anchor.belt.heights[0] - anchor.belt.width / 2 - 0.016 : low);
+const lowerBand = (anchor, chart, end, low, base) => (anchor.tune.lowerBand ? cladding(chart, -end, end, () => low, () => paintEdge(anchor, low), { base }) : []);
 
 function fogLamps(anchor, y, base) {
   const a = anchor.aAtZ(0.715 * (anchor.width / 2));
@@ -67,14 +71,14 @@ function front(anchor, through) {
     meshes = [recess(chart, mouth, 0.07, 'trim', 0.012, out), ...blades(anchor, chart, -a - 0.004, a + 0.004, [0.25, 0.5, 0.75].map((f) => lerp(y0, y1, f)), out, 0.016, 0.014 * u), ...line.floors];
     openings.push(...line.holes);
   }
-  const skin = panel(chart, anchor.outline(() => low), { holes: [...openings, ...fogs.holes], out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
-  return withMounts(group('warisan-front', mesh(skin, 'paint'), meshes, fogs.meshes), { canard: { from: 0.86, base: out } });
+  const skin = panel(chart, anchor.outline(() => paintEdge(anchor, low)), { holes: [...openings, ...fogs.holes], out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
+  return withMounts(group('warisan-front', mesh(skin, 'paint'), lowerBand(anchor, chart, edgeEnd, low, out), meshes, fogs.meshes), { canard: { from: 0.86, base: out } });
 }
 
 function skirt(anchor, through) {
   const { end, freeEnd, charts, scale: u } = anchor;
   const { heights, width } = anchor.belt;
-  const low = Math.max(anchor.bottom(0) - (through ? 0.045 : 0.035) * u, anchor.lowest());
+  const low = Math.max(anchor.bottom(0) - (anchor.tune.lowerBand ? 0.06 : through ? 0.045 : 0.035) * u, anchor.lowest());
   const out = bulge(anchor, low, (through ? 0.032 : 0.026) * u);
   const stop = end - EDGE;
   return group('warisan-skirt', charts.map((chart) => {
@@ -93,7 +97,7 @@ function skirt(anchor, through) {
       holes = line.holes;
       meshes = line.floors;
     }
-    return [mesh(panel(chart, anchor.outline(() => low), { holes, out, grid: [0.1, 0.03], rim: RIM, holeRim: through ? 0.02 : 0.012 }), 'paint'), ...meshes];
+    return [mesh(panel(chart, anchor.outline(() => paintEdge(anchor, low)), { holes, out, grid: [0.1, 0.03], rim: RIM, holeRim: through ? 0.02 : 0.012 }), 'paint'), lowerBand(anchor, chart, end, low, out), ...meshes];
   }));
 }
 
@@ -125,8 +129,8 @@ function rear(anchor, through) {
     holes = [oval, ...line.holes];
     meshes = [recess(chart, oval, 0.06, 'trim', 0.012, out), ...exhaust(chart.point(c, y, 0.03), 0.056 * u, 0.1, dir, pipe), ...line.floors];
   }
-  const skin = panel(chart, anchor.outline(() => low), { holes, out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
-  return withMounts(group('warisan-rear', mesh(skin, 'paint'), meshes), { exhaust: HAS_EXHAUST });
+  const skin = panel(chart, anchor.outline(() => paintEdge(anchor, low)), { holes, out, grid: [0.065, 0.05], rim: RIM, holeRim: through ? 0.02 : 0.012 });
+  return withMounts(group('warisan-rear', mesh(skin, 'paint'), lowerBand(anchor, chart, edgeEnd, low, out), meshes), { exhaust: HAS_EXHAUST });
 }
 
 const family = (through) => ({

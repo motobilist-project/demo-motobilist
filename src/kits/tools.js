@@ -45,6 +45,15 @@ export const recess = (chart, outline, depth, material = 'trim', start = 0.02, b
 // at least `depth`: the texture only works on the floor, not on side walls.
 export const grille = (chart, outline, depth, base) => recess(chart, outline, depth, 'grille', depth, base);
 
+// Dark lower band that the painted skin stands on, from the edge lo(a) up to just behind hi(a).
+// `marks` are positions where either edge has a corner.
+export function cladding(chart, a0, a1, lo, hi, { holes = [], base = () => 0, marks = [] } = {}) {
+  const n = 40;
+  const as = [...Array.from({ length: n + 1 }, (_, i) => lerp(a0, a1, i / n)), ...marks.filter((m) => m > a0 && m < a1)].sort((p, q) => p - q);
+  const loop = [...as.map((a) => [a, lo(a)]), ...as.reverse().map((a) => [a, hi(a) + 0.008])];
+  return mesh(panel(chart, loop, { holes, out: (a, y) => base(a, y) - 0.005, grid: [0.08, 0.05], rim: RIM, holeRim: 0.02 }), 'trim');
+}
+
 // Horizontal bar across an opening, as a raised strip on the chart.
 export function bar(chart, a0, a1, yFn, thickness, { out = 0, depth = 0.02, material = 'lens', n = 12 } = {}) {
   const lo = [];

@@ -28,12 +28,17 @@ function frontBumper(anchor) {
   const y = Math.max(anchor.bottom(0) - 0.024 * anchor.scale, anchor.lowest(0));
   const edge = lip(anchor, -edgeEnd, edgeEnd, y, -0.008, -0.008);
 
-  const grille = rounded(symmetric([P(0.47, 0.42), P(0.54, 0.19)]), 0.026);
+  // A tall bumper gets a taller grille with more blades (cars.json, "kits").
+  const { grilleTop = 0.42, grilleBars = 1 } = anchor.tune;
+  const grille = rounded(symmetric([P(0.47, grilleTop), P(0.54, 0.19)]), 0.026);
   const intake = rounded([P(0.735, 0.74), P(0.775, 0.74), P(0.83, 0.2), P(0.76, 0.2)], [0.016, 0.016, 0.022, 0.022]);
   const openings = [grille, intake, mirrored(intake)];
   const skin = panel(chart, anchor.outline(() => edge.top), { holes: openings, grid: [0.06, 0.04], rim: RIM, holeRim: 0.02 });
-  const w = P(0.51, 0.3)[0];
-  const blade = bar(chart, -w, w, (a) => lerp(anchor.bottom(a), anchor.seam(a), 0.305), 0.012 * anchor.scale, { out: -0.012, depth: 0.03, material: 'paint' });
+  const blade = Array.from({ length: grilleBars }, (_, i) => (i + 1) / (grilleBars + 1)).map((t) => {
+    const f = lerp(0.19, grilleTop, t);
+    const w = P(lerp(0.545, 0.475, t), 0.3)[0];
+    return bar(chart, -w, w, (a) => lerp(anchor.bottom(a), anchor.seam(a), f), 0.012 * anchor.scale, { out: -0.012, depth: 0.03, material: 'paint' });
+  });
   return group('jalan-front', mesh(skin, 'paint'), edge.meshes, openings.map((o) => recess(chart, o, 0.08)), blade);
 }
 

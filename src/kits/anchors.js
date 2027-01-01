@@ -108,6 +108,7 @@ function bumperAnchor(slot, surface, car, limits) {
     height: def.seamCenter - surface.base,
     archCut: { axleX: dir * surface.axle, radius: surface.archR, centerY: d.wheelRadius },
     factory: car.factory ?? {},
+    tune: car.kits ?? {}, // optional numbers per car, see cars.json
     dimensions: d, limits,
   };
 }
@@ -146,6 +147,7 @@ function skirtAnchor(surface, car, limits) {
     height: seam(0) - surface.base,
     archCut: { axleX: surface.axle, radius: surface.archR, centerY: d.wheelRadius },
     factory: car.factory ?? {},
+    tune: car.kits ?? {}, // optional numbers per car, see cars.json
     dimensions: d, limits,
   };
 }
@@ -156,7 +158,7 @@ export function resolveAnchors(surface, car, carLimits) {
   // Heights shared by all three slots, for lines that run around the whole car. They are
   // set by the lowest skirt seam, because the skirt has the least room.
   const sk = car.anchors.side_skirt;
-  const size = scaleOf('side_skirt', (sk.seamFront + sk.seamRear) / 2 - surface.base);
+  const size = car.kits?.beltScale ?? scaleOf('side_skirt', (sk.seamFront + sk.seamRear) / 2 - surface.base);
   const width = 0.017 * size;
   const pitch = 0.038 * size;
   const high = Math.min(sk.seamFront, sk.seamRear) - 0.015 - width / 2;

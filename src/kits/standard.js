@@ -3,20 +3,12 @@ import { panel, sweep } from '../geometry/panel.js';
 import { grow } from '../geometry/shape.js';
 import { mesh } from '../viewport/materials.js';
 import { RIM } from './anchors.js';
-import { bar, bumperPoint, group, mirrored, recess, rounded, symmetric, undertray } from './tools.js';
+import { bar, bumperPoint, cladding, group, mirrored, recess, rounded, symmetric, undertray } from './tools.js';
 
 // Factory-look parts. Deliberately quiet, so every kit reads as a change. cars.json may
 // describe the openings, the dark lower cladding and the rear valance under "factory".
 
 const MOUTH = [{ outline: [[0.5, 0.7], [0.62, 0.22]], bars: [0.34, 0.46, 0.58] }];
-
-// Dark lower band that the painted skin stands on. `share` = part of the slot height.
-function cladding(chart, a0, a1, lo, hi, holes = []) {
-  const n = 40;
-  const at = (i) => lerp(a0, a1, i / n);
-  const loop = [...Array.from({ length: n + 1 }, (_, i) => [at(i), lo(at(i))]), ...Array.from({ length: n + 1 }, (_, i) => [at(n - i), hi(at(n - i)) + 0.008])];
-  return mesh(panel(chart, loop, { holes, out: -0.005, grid: [0.08, 0.05], rim: RIM, holeRim: 0.02 }), 'trim');
-}
 
 function frontBumper(anchor) {
   const { chart } = anchor;
@@ -43,7 +35,7 @@ function frontBumper(anchor) {
     const y = anchor.bottom(a);
     return [[-0.03, y + 0.004], [0.01, y + 0.004], [0.014, y - 0.01], [-0.03, y - 0.012]];
   }, { steps: 48 });
-  const lower = anchor.factory.cladding ? cladding(chart, -end, end, anchor.bottom, split, inBand) : [];
+  const lower = anchor.factory.cladding ? cladding(chart, -end, end, anchor.bottom, split, { holes: inBand }) : [];
   return group('standard-front', mesh(skin, 'paint'), shell, bars, mesh(lip, 'trim'), lower);
 }
 

@@ -19,6 +19,7 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run check -- coupe-01 campuran   # hanya kombinasi campuran dan sambungan alur WARISAN
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
     npm run shots -- bodi   # hanya part Standar di ketiga bodi
+    npm run shots -- suv    # hanya satu bodi, semua kit
 
 Pilih bodi lewat tombol Coupe, Hatchback, SUV di atas, atau langsung lewat alamat: `?mobil=hatchback`
 atau `?mobil=suv`. Kit dan aksesori tetap terpasang saat bodi diganti. Aksesori yang belum cocok
@@ -32,6 +33,8 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/data/cars.json`: dimensi, bentuk, dan tinggi garis sambungan tiap mobil.
   Semua angkanya ASUMSI. Blok `limits` di sini berisi batas desain mobil itu, juga ASUMSI dan
   bukan batas hukum.
+  Blok `kits` berisi penyesuaian kit untuk mobil itu (misalnya tinggi grille Jalan A dan panel bawah
+  gelap di SUV). Tanpa blok ini kit memakai ukuran aslinya.
 - `src/data/limits.json`: nilai cadangan kalau sebuah mobil tidak punya batas sendiri, dan batas
   jumlah segitiga.
 - `src/body/surface.js`: fungsi permukaan bodi. Bodi dan semua kit memakai fungsi yang sama.

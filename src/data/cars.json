@@ -73,6 +73,7 @@
       "note": "17 cm menjaga kesan tinggi. Sudut pabrikan sekitar 16 derajat, dengan splitter tersisa sekitar 13"
     },
     "overfender": {"width": 0.055, "thickness": 0.014},
+    "kits": {"status": "ASUMSI", "grilleTop": 0.74, "grilleBars": 3, "lowerBand": 0.07, "beltScale": 1.1, "note": "Penyesuaian kit untuk bumper tinggi: tinggi dan jumlah bilah grille Jalan A, panel bawah gelap Bilah dan Warisan (meter), ukuran tiga alur Warisan"},
     "style": {"headlamp": "slim", "taillamp": "hook", "doors": 4, "pillarX": -0.18, "sideGlassEnd": -1.5, "spokes": 6, "splitSpokes": true, "roofRails": true},
     "factory": {
       "openings": [{"outline": [[0.46, 0.92], [0.42, 0.46]], "bars": [0.57, 0.69, 0.81], "radius": 0.03}, {"outline": [[0.5, 0.27], [0.44, 0.1]], "radius": 0.02}],

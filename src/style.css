@@ -10,6 +10,9 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 #bodies button { flex: 1 1 0; }
 #viewport { position: relative; flex: 1; overflow: hidden; min-height: 0; touch-action: none; }
 #viewport canvas { display: block; }
+/* Lies over the 3D view, so it costs no height on small phones. */
+#stages { position: absolute; top: 8px; right: 8px; }
+#stages button { min-width: 62px; }
 #label { position: absolute; left: 12px; bottom: 8px; color: #cfcfcf; pointer-events: none; }
 #label small { display: block; font-size: 11px; color: #a8a8a8; }
 

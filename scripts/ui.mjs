@@ -1,5 +1,6 @@
 // Interface checks on the production build, at phone size. Usage: npm run ui
-// Body and kit switching, accessories that wait, memory, idle rendering and layout.
+// Body and kit switching, accessories that wait, studio and garage, memory, idle rendering and
+// layout. The page opens in the garage, so every test runs there unless it says otherwise.
 import assert from 'node:assert';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
@@ -33,10 +34,11 @@ const spy = () => {
     P[k] = function count(...a) { window.gl.draws++; return draw.apply(this, a); };
   }
 };
-async function open(query = '', options = {}) {
+async function open(query = '', { before, ...options } = {}) {
   const page = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, reducedMotion: 'reduce', ...options });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(spy);
+  if (before) await page.addInitScript(before);
   await page.goto(url + query);
   await page.waitForSelector('#variants button, #uji');
   return page;
@@ -107,6 +109,61 @@ async function switching() {
   await page.close();
 }
 
+// Studio or garage: the choice, what it changes on screen, and when it must not apply.
+async function stage() {
+  const shown = (page) => page.$$eval('#stages [aria-pressed=true]', (b) => b.map((x) => x.dataset.stage).join());
+  // A few pixels in the top left corner, where only the background can be.
+  const corner = async (page) => {
+    await tools(page).settle();
+    const { x, y } = await page.locator('#viewport').boundingBox();
+    return (await page.screenshot({ clip: { x: x + 4, y: y + 4, width: 6, height: 6 } })).toString('base64');
+  };
+  const page = await open();
+  await test('garasi jadi awal, pilihan latar diingat', async () => {
+    assert.equal(await shown(page), 'garage');
+    await page.tap('[data-stage=studio]');
+    await page.reload();
+    await page.waitForSelector('#variants button');
+    assert.equal(await shown(page), 'studio');
+    await page.tap('[data-stage=garage]');
+    await page.reload();
+    await page.waitForSelector('#variants button');
+    assert.equal(await shown(page), 'garage');
+  });
+  await test('wireframe di garasi memakai latar Studio, lalu kembali', async () => {
+    const garage = await corner(page);
+    await page.tap('#wire');
+    const wire = await corner(page);
+    await page.tap('[data-stage=studio]');
+    await page.tap('#wire');
+    const studio = await corner(page);
+    await page.tap('[data-stage=garage]');
+    assert.notEqual(garage, studio);
+    assert.equal(wire, studio);
+    assert.equal(await corner(page), garage);
+  });
+  await test('garasi tetap jalan saat penyimpanan browser diblokir', async () => {
+    const blocked = await open('', { before: () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } }) });
+    assert.equal(await shown(blocked), 'garage');
+    await blocked.tap('[data-stage=studio]');
+    assert.equal(await shown(blocked), 'studio');
+    await blocked.close();
+  });
+  await test('halaman uji selalu Studio dan tetap ada catatan', async () => {
+    const shots = [];
+    for (const choice of ['studio', 'garage']) {
+      const quiz = await open('?uji=1', { before: `Math.random = () => 0.3; try { localStorage.setItem('motobilist-latar', '${choice}'); } catch {}` });
+      await quiz.waitForSelector('[data-ready=solid]');
+      assert(!(await quiz.$('#stages')));
+      assert((await quiz.innerText('footer')).includes('Legalitas pemasangan belum diverifikasi'));
+      shots.push((await quiz.screenshot()).toString('base64'));
+      await quiz.close();
+    }
+    assert.equal(shots[0], shots[1]);
+  });
+  await page.close();
+}
+
 // The same scene before and after many swaps must use the same number of WebGL objects.
 async function memory(motion) {
   const page = await open('', { reducedMotion: motion });
@@ -114,12 +171,14 @@ async function memory(motion) {
   const cycle = (rounds) => page.evaluate(async (n) => {
     const press = (k) => document.querySelector(`[data-key=${k}]`).click();
     const tab = (s) => document.querySelector(`[data-slot=${s}]`).click();
+    const stage = (s) => document.querySelector(`[data-stage=${s}]`).click();
     const frame = () => new Promise(requestAnimationFrame);
     let swaps = 0;
     for (let i = 0; i < n; i++) {
       for (const body of ['suv', 'hatchback', 'coupe']) {
         press(`body-${body}`);
         for (const family of ['jalan', 'lintasan', 'bilah', 'warisan']) {
+          stage(swaps % 2 ? 'garage' : 'studio');
           tab('front_bumper');
           press(`family-${family}`);
           press('version-B');
@@ -141,7 +200,7 @@ async function memory(motion) {
     await settle();
     return page.evaluate(() => { const { draws, ...rest } = window.gl; return rest; });
   };
-  await test(`memori tetap setelah ganti bodi dan part berulang (${motion === 'reduce' ? 'tanpa' : 'dengan'} animasi)`, async () => {
+  await test(`memori tetap setelah ganti latar, bodi, dan part berulang (${motion === 'reduce' ? 'tanpa' : 'dengan'} animasi)`, async () => {
     await cycle(1); // first round loads every shader once
     const before = await count();
     const swaps = await cycle(motion === 'reduce' ? 4 : 2);
@@ -186,7 +245,8 @@ async function layout([width, height]) {
     button: Math.min(...[...document.querySelectorAll('button')].map((b) => b.offsetHeight)),
     wide: Math.max(0, ...[document.documentElement, ...document.querySelectorAll('header, footer, #variants, #actions, .group')].map((e) => e.scrollWidth - e.clientWidth)),
     cut: [...document.querySelectorAll('button')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
-    note: [...document.querySelectorAll('#label, #label small')].every((e) => e.getBoundingClientRect().width > 0),
+    note: [...document.querySelectorAll('#label, #label small')].every((e) => e.getBoundingClientRect().width > 0)
+      && /Legalitas pemasangan belum diverifikasi/.test(document.querySelector('#label').innerText),
   }));
   await test(`tata letak ${width}x${height}`, async () => {
     const seen = [];
@@ -230,7 +290,7 @@ async function address() {
   });
 }
 
-await Promise.all([switching(), memory('reduce'), memory('no-preference'), address(), ...[[360, 640], [375, 667], [390, 844]].map(layout)]);
+await Promise.all([switching(), stage(), memory('reduce'), memory('no-preference'), address(), ...[[360, 640], [375, 667], [390, 844]].map(layout)]);
 await speed(); // alone, so nothing else uses the processor
 await browser.close();
 await server.close();

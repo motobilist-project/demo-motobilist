@@ -5,6 +5,7 @@ import presets from './data/presets.json';
 import { SLOTS } from './kits/index.js';
 import { createCar } from './viewport/car.js';
 import { playInstall, stopInstall } from './viewport/install.js';
+import { createGarage } from './viewport/garage/index.js';
 import { createViewport } from './viewport/viewport.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,7 @@ function placeCar(next, parts) {
   car = next;
   model = createCar(car, parts);
   viewport.scene.add(model.root);
-  viewport.setCar(car.dimensions.length, car.dimensions.width, car.shape.cabin.height);
+  viewport.setCar(car.dimensions, car.shape.cabin.height);
 }
 const installed = () => [...Object.values(model.mounted), ...Object.values(model.fitted)];
 placeCar(carFromAddress());
@@ -39,7 +40,26 @@ wire.addEventListener('click', () => {
   const on = wire.getAttribute('aria-pressed') !== 'true';
   wire.setAttribute('aria-pressed', String(on));
   model.setMode(on ? 'wire' : 'solid');
+  viewport.setBare(on);
   viewport.render();
+});
+
+// Background: the garage unless the visitor chose the plain studio before.
+const STAGE = 'motobilist-latar';
+const stages = $('stages');
+function showStage(name) {
+  for (const b of stages.children) b.setAttribute('aria-pressed', String(b.dataset.stage === name));
+  viewport.setStage(name === 'garage', createGarage);
+}
+const stored = () => {
+  try { return localStorage.getItem(STAGE); } catch { return null; } // storage may be blocked
+};
+showStage(stored() === 'studio' ? 'studio' : 'garage');
+stages.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  showStage(b.dataset.stage);
+  try { localStorage.setItem(STAGE, b.dataset.stage); } catch { /* works, but is not remembered */ }
 });
 
 // Part library: family buttons, plus a small A/B choice for families with two versions.

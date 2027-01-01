@@ -19,16 +19,21 @@ Tombol 1/9/3/7/0 = depan/belakang/samping/atas/3D, Z = solid/wireframe.
     npm run check -- coupe-01 campuran   # hanya 8 kombinasi campuran dengan semua aksesori
     npm run check -- suv-01 alur         # hanya sambungan tiga alur Old Style
     npm run check -- suv-01 aksesori     # semua aksesori di semua kit
+    npm run check -- garasi              # garasi: jumlah segitiga, jarak ke mobil, mobil tidak terhalang
     npm run ui        # build lalu uji halamannya: memori, render, tata letak HP, kecepatan (butuh Chrome)
     npm run shots     # build lalu screenshot semua kit ke folder shots/ (butuh Chrome)
     npm run shots -- bodi   # hanya part Standar di ketiga bodi
     npm run shots -- suv    # hanya satu bodi, semua kit
+    npm run shots -- garasi # garasi dengan ketiga bodi, desktop dan HP
 
 `check` mencari celah, lubang tembus, part lepas, roda tertutup, permukaan yang berkedip (dua panel
 berimpit), dan batas tiap mobil. Hasilnya tidak menggantikan melihat screenshot.
 Pilih bodi lewat tombol Coupe, Hatchback, SUV di atas, atau langsung lewat alamat: `?mobil=hatchback`
 atau `?mobil=suv`. Kit dan aksesori tetap terpasang saat bodi diganti. Aksesori yang belum cocok
 diingat, lalu dipasang lagi begitu bodi atau bumpernya cocok.
+
+Latar: tombol Studio / Garasi di kanan atas gambar. Garasi jadi awal, dan pilihan terakhir diingat di
+browser. Wireframe selalu memakai latar Studio supaya garisnya terbaca. Halaman uji selalu Studio.
 
 Uji tanpa label: buka alamat yang sama dengan `?uji=1` (bodi lain: `?uji=1&mobil=suv`). Paling banyak lima varian per bagian, urutan
 diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false` di `src/data/parts.json`. Ada mode siluet, dan jawabannya di tombol paling bawah.
@@ -57,6 +62,12 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/kits/tools.js`: alat gambar bersama (bukaan, sirip, batang, knalpot).
 - `src/app.js`: konfigurator dan panel library. `src/uji.js`: halaman uji tanpa label.
 - `src/viewport/install.js`: animasi part baru masuk dari arah pemasangannya.
+- `src/viewport/viewport.js`: kamera, latar, dan render. Sudut kamera khusus garasi ada di `GARAGE`.
+- `src/viewport/garage/`: bengkel di sekitar mobil, dibuat sekali saat pertama ditampilkan.
+  `index.js`: susunan tiap dinding dan kapan dinding disembunyikan. `props.js`: semua benda, rak kit,
+  dan ukuran ruang (`ROOM`, `SHELF`). `floor.js`: lantai, garis bay, dan bayangan mobil.
+  `sign.js`: huruf MOTOBILIST. `batch.js`: menggabung benda jadi satu mesh per dinding.
+  Bumper dan skirt di rak dibuat oleh generator kit yang sama dengan yang dipakai mobil.
 - `src/geometry/`: pembuat panel melengkung dari pola datar.
 
 Nama kit di aplikasi dan nama internalnya (id dan file): Street Road = `jalan`, Sporty = `lintasan`,
@@ -102,6 +113,7 @@ mana pun. Semuanya bisa diubah di data.
 - Bentuk bodi (`shape`), tinggi garis sambungan (`anchors`), dan bukaan bumper Standar (`factory`).
 - Penyesuaian kit untuk bumper tinggi: blok `kits` milik SUV.
 - Nilai cadangan di `limits.json`. Batas 5.000 segitiga per komponen adalah target, bukan ASUMSI.
+- Ukuran ruang garasi, tinggi rak, dan jarak garis bay dari mobil (`src/viewport/garage/`).
 - Harga di `parts.json` masih "[isi]".
 - Kemasukakalan untuk fiberglass, titik baut, dan legalitas belum diperiksa siapa pun.
 

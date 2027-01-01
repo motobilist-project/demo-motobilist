@@ -1,5 +1,7 @@
 // Screenshots of the production build for every kit. Usage: npm run shots [-- bodi]
 // A body type ("suv") only takes all kits on that body. "bodi" only takes the standard parts on every car body. Sheets per body: kit-semua-<body>.png.
+// "garasi" takes the garage with every body, big and phone size: garasi-<body>.png and garasi-hp.png.
+// Every other picture uses the plain studio, which shows the shapes best.
 // Uses the installed Chrome, so no browser download is needed.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,6 +11,7 @@ import { chromium } from 'playwright';
 const parts = JSON.parse(fs.readFileSync('src/data/parts.json'));
 const bodies = JSON.parse(fs.readFileSync('src/data/cars.json')).map((c) => c.bodyType);
 const onlyBodies = process.argv[2] === 'bodi';
+const inGarage = process.argv[2] === 'garasi';
 const onlyBody = bodies.find((b) => b === process.argv[2]);
 const kits = [...new Map(parts.filter((p) => p.kit).map((p) => [p.kit, p])).values()];
 fs.mkdirSync('shots', { recursive: true });
@@ -34,6 +37,7 @@ async function open(width, height, scale, address = url) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errors.push(m.text()));
+  await page.addInitScript((name) => localStorage.setItem('motobilist-latar', name), inGarage ? 'garage' : 'studio');
   await page.goto(address);
   return page;
 }
@@ -136,6 +140,47 @@ async function sheet(file, device, rows, angles, width, size) {
     ${rows.flatMap((f) => angles.map((a) => img(f, a))).join('')}`);
   await page.screenshot({ path: `shots/${file}`, fullPage: true });
   await page.close();
+}
+
+// The garage around every body: 3D front, side, 3D rear.
+async function captureGarage() {
+  const SHOTS = [['front_bumper', 'persp'], ['side_skirt', 'side'], ['rear_bumper', 'persp']];
+  const KIT = { coupe: ['lintasan', 'B'], hatchback: ['jalan', 'B'], suv: ['bilah', 'A'] };
+  const collect = async (file, images, columns, width) => {
+    const page = await browser.newPage({ viewport: { width, height: 300 } });
+    await page.setContent(`<!DOCTYPE html><style>body{margin:0;background:#000;display:grid;align-content:start;grid-template-columns:repeat(${columns},1fr);gap:4px}img{width:100%;display:block}</style>${images.map((i) => `<img src="data:image/png;base64,${i}">`).join('')}`);
+    await page.screenshot({ path: `shots/${file}`, fullPage: true });
+    await page.close();
+  };
+  const take = async (body, width, height, scale) => {
+    const page = await open(width, height, scale, `${url}?mobil=${body}`);
+    const [family, version] = KIT[body] ?? ['jalan', 'A'];
+    await page.click(`[data-key=family-${family}]`);
+    await page.click(`[data-key=version-${version}]`);
+    await page.click('[data-key=full]');
+    const out = [];
+    for (const [slot, view] of SHOTS) {
+      await page.click(`[data-slot=${slot}]`);
+      await page.click(`[data-view=${view}]`);
+      await drawn(page);
+      out.push((await page.screenshot()).toString('base64'));
+    }
+    await page.close();
+    return out;
+  };
+  const phones = await Promise.all(bodies.map(async (body) => {
+    const [big, phone] = await Promise.all([take(body, 1280, 800, 1), take(body, 390, 844, 2)]);
+    await collect(`garasi-${body}.png`, big, 1, 1280);
+    return phone;
+  }));
+  await collect('garasi-hp.png', phones.flat(), 3, 1170);
+}
+if (inGarage) {
+  await captureGarage();
+  await browser.close();
+  await server.close();
+  console.log(errors.length ? `Page errors: ${errors}` : 'Garage screenshots saved in shots/');
+  process.exit(errors.length ? 1 : 0);
 }
 
 const ids = kits.map((p) => p.kit);

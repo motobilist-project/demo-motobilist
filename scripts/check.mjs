@@ -1,6 +1,7 @@
 // Geometry checks for every kit part on every car. Usage: npm run check [-- car-id [family]]
 // Use "campuran" as the family for mixed kits with all accessories, "alur" for the WARISAN
-// groove heights, "aksesori" for every accessory on every kit.
+// groove heights, "aksesori" for every accessory on every kit. "garasi" instead of a car checks
+// the garage around every real car.
 // Every car and kit family runs in its own process, a few at a time, to keep the run short.
 // Also runs on made-up extreme cars, so an anchor mistake shows up before new bodies exist.
 import { spawn } from 'node:child_process';
@@ -14,6 +15,7 @@ import { frontDoorX } from '../src/body/body.js';
 import { createCar } from '../src/viewport/car.js';
 import { accessories } from '../src/kits/accessories.js';
 import { kits, SLOTS } from '../src/kits/index.js';
+import { checkGarage } from './check-garage.mjs';
 import { rampAngle } from '../src/kits/limits.js';
 
 const parts = JSON.parse(fs.readFileSync(new URL('../src/data/parts.json', import.meta.url)));
@@ -74,6 +76,7 @@ const all = [...cars, ...stress];
 const [only, onlyFamily] = process.argv.slice(2);
 if (!only) {
   const jobs = all.flatMap((car) => [...kitsFor(car), ...(kitsFor(car).length === Object.keys(kits).length ? ['campuran-0', 'campuran-1', 'campuran-2', 'campuran-3', 'alur', 'aksesori'] : [])].map((family) => [car.id, family]));
+  jobs.push(['garasi']);
   const run = (args) => new Promise((done) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args]);
     let text = '';
@@ -102,7 +105,7 @@ if (!only) {
   process.exit(bad || problems.length ? 1 : 0);
 }
 const selected = all.filter((c) => c.id === only);
-if (!selected.length) {
+if (!selected.length && only !== 'garasi') {
   console.error(`Mobil "${only}" tidak ada. Pilihan: ${all.map((c) => c.id).join(', ')}`);
   process.exit(1);
 }
@@ -488,6 +491,8 @@ function checkBelt(model) {
     report(rows.every((r) => r.length === 6) && off <= 2, `${kit}: tiga alur sejajar di tiga part, selisih maks ${off.toFixed(1)} mm (tepi depan ${rows[0].map((y) => y.toFixed(0)).join(' ')})`);
   }
 }
+
+if (only === 'garasi') checkGarage(cars, kitsFor, { report, triangles, vertices });
 
 audit.enabled = true;
 for (const car of selected) {

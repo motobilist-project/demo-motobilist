@@ -31,6 +31,7 @@ export function createCar(data, parts = {}) {
   const wanted = new Set(); // chosen accessories, also the ones that do not fit right now
   const ctx = { surface, anchors, limits, mounted, trim: car.overfender?.width ?? 0 };
   let mode = 'solid';
+  let inGarage = false;
   const remove = (part) => {
     root.remove(part);
     disposeGeometry(part);
@@ -56,7 +57,7 @@ export function createCar(data, parts = {}) {
       if (api.whyNot(id)) return null;
       const next = accessories[id].build(ctx);
       next.userData = { accessory: id, slot: accessories[id].slot, from: accessories[id].from };
-      applyShading(next, mode);
+      applyShading(next, mode, { inGarage });
       fitted[id] = next;
       root.add(next);
       return next;
@@ -69,7 +70,7 @@ export function createCar(data, parts = {}) {
       const old = mounted[slot];
       if (old) remove(old);
       Object.assign(next.userData, { slot, kit });
-      applyShading(next, mode);
+      applyShading(next, mode, { inGarage });
       mounted[slot] = next;
       root.add(next);
       // Accessories on this bumper are fitted again, or wait when they do not fit.
@@ -81,7 +82,11 @@ export function createCar(data, parts = {}) {
     },
     setMode(name) {
       mode = name;
-      applyShading(root, mode);
+      applyShading(root, mode, { inGarage });
+    },
+    setGarageMode(on) {
+      inGarage = Boolean(on);
+      applyShading(root, mode, { inGarage });
     },
     dispose() {
       root.removeFromParent();

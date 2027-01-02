@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FOV, frame, GARAGE_DARK } from './framing.js';
+import { GARAGE_CONFIG } from './garage/config.js';
 
 // Keeps the car whole in the garage: the camera target may only move near it.
 const REACH = new THREE.Vector3(1.6, 1.5, 0.9);
@@ -8,6 +13,10 @@ const REACH = new THREE.Vector3(1.6, 1.5, 0.9);
 export function createViewport(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -20,6 +29,33 @@ export function createViewport(container) {
   controls.minDistance = 3;
   controls.maxDistance = 30;
   controls.maxPolarAngle = Math.PI / 2; // stay above the floor
+
+  // Optional subtle post-processing bloom pipeline (built lazily and used ONLY in Garasi mode).
+  let composer = null;
+  let bloomPass = null;
+  const ensureComposer = () => {
+    if (composer || !GARAGE_CONFIG.bloom.enabled) return composer;
+    try {
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      composer = new EffectComposer(renderer);
+      composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      composer.setSize(w, h);
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(w, h),
+        GARAGE_CONFIG.bloom.strength,
+        GARAGE_CONFIG.bloom.radius,
+        GARAGE_CONFIG.bloom.threshold,
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+    } catch {
+      composer = null;
+      bloomPass = null;
+    }
+    return composer;
+  };
 
   // Floor grid and axis lines, all grayscale.
   const studio = new THREE.Group();
@@ -43,12 +79,22 @@ export function createViewport(container) {
   let missing = false;
   let inGarage = false; // chosen by the user
   let bare = false; // wireframe is hard to read in front of the garage, so it borrows the studio
+  let stageCallback = null;
   let size = { length: 4.4, width: 1.8, height: 1.29 };
+  const garageActive = () => inGarage && !bare && !missing && Boolean(garage);
   function showStage() {
     const on = inGarage && !bare && !missing;
+    const ready = on && Boolean(garage);
     studio.visible = !on;
     if (garage) garage.root.visible = on;
     scene.background = on ? dark : plain;
+    // Apply Garasi-only lighting, fog, IBL, and ACES filmic tone mapping.
+    scene.fog = ready ? garage.fog : null;
+    scene.environment = ready ? garage.envMap : null;
+    renderer.toneMapping = ready ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = ready ? GARAGE_CONFIG.toneMappingExposure : 1;
+    renderer.shadowMap.enabled = ready;
+    stageCallback?.(ready);
     container.dataset.shown = !on ? 'studio' : garage ? 'garage' : 'waiting';
   }
   // Keep the camera out of the car, the floor and the walls while the user moves it.
@@ -73,6 +119,13 @@ export function createViewport(container) {
     if (inGarage) {
       constrain();
       garage?.update(camera.position, camera.aspect);
+    }
+    if (garageActive() && GARAGE_CONFIG.bloom.enabled) {
+      const fx = ensureComposer();
+      if (fx) {
+        fx.render();
+        return;
+      }
     }
     renderer.render(scene, camera);
   };
@@ -165,6 +218,11 @@ export function createViewport(container) {
     const { clientWidth: w, clientHeight: h } = container;
     if (!w || !h) return;
     renderer.setSize(w, h);
+    if (composer) {
+      composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      composer.setSize(w, h);
+      bloomPass?.resolution.set(w, h);
+    }
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     // Keep the framing right after rotation, unless the user has moved the camera.
@@ -178,6 +236,10 @@ export function createViewport(container) {
     scene,
     render,
     animate,
+    isGarageActive: garageActive,
+    onStageChange(fn) {
+      stageCallback = fn;
+    },
     // `dimensions` from cars.json plus the height of the cabin.
     setCar(dimensions, height) {
       size = { ...dimensions, height };
@@ -191,7 +253,7 @@ export function createViewport(container) {
       if (on) coming ??= new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); })
         .then(load)
         .then((make) => {
-          garage = make();
+          garage = make(renderer);
           garage.fit(size);
           scene.add(garage.root);
         })

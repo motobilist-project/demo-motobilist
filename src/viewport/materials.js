@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { smoothCurve } from '../geometry/curve.js';
+import { GARAGE_CONFIG } from './garage/config.js';
 
 // Procedural matcap, so there is no third-party texture to license.
 function makeMatcap(base, light, dark) {
@@ -91,12 +92,91 @@ const grey = flat('#a6a6a6');
 const black = flat('#0a0a0a');
 const silhouette = { paint: grey, rim: grey, light: grey, trim: black, lens: black, grille: black, glass: flat('#6c6c6c'), tire: flat('#3a3a3a') };
 
-// Solid = clay shading. Wireframe = same meshes drawn as lines.
-export function applyShading(root, mode) {
+// Physically-based counterparts used ONLY while Garasi mode is active (never Studio/Wireframe),
+// so the car body naturally reflects the garage's overhead LEDs and PMREM environment map.
+const honeycombMap = materials.grille.map;
+const garageMaterials = {
+  paint: new THREE.MeshPhysicalMaterial({
+    color: '#a2a7ac',
+    metalness: 0.30,
+    roughness: 0.32,
+    clearcoat: 0.78,
+    clearcoatRoughness: 0.19,
+    envMapIntensity: GARAGE_CONFIG.envIntensity.paint,
+    side: THREE.DoubleSide,
+  }),
+  glass: new THREE.MeshPhysicalMaterial({
+    color: '#14191f',
+    metalness: 0.10,
+    roughness: 0.08,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.07,
+    envMapIntensity: GARAGE_CONFIG.envIntensity.glass,
+    side: THREE.DoubleSide,
+  }),
+  trim: new THREE.MeshStandardMaterial({
+    color: '#1f2225',
+    metalness: 0.14,
+    roughness: 0.56,
+    envMapIntensity: 0.65,
+    side: THREE.DoubleSide,
+  }),
+  lens: new THREE.MeshPhysicalMaterial({
+    color: '#25292e',
+    metalness: 0.22,
+    roughness: 0.14,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.15,
+    side: THREE.DoubleSide,
+  }),
+  grille: new THREE.MeshStandardMaterial({
+    color: '#a0a4a8',
+    map: honeycombMap,
+    metalness: 0.32,
+    roughness: 0.48,
+    envMapIntensity: 0.6,
+    side: THREE.DoubleSide,
+  }),
+  light: new THREE.MeshStandardMaterial({
+    color: '#e6edf5',
+    emissive: '#d8e6f5',
+    emissiveIntensity: 0.55,
+    roughness: 0.22,
+    metalness: 0.1,
+    side: THREE.DoubleSide,
+  }),
+  tire: new THREE.MeshStandardMaterial({
+    color: '#1c1e20',
+    metalness: 0.0,
+    roughness: 0.88,
+    envMapIntensity: 0.32,
+    side: THREE.DoubleSide,
+  }),
+  rim: new THREE.MeshStandardMaterial({
+    color: '#c6cbd0',
+    metalness: 0.86,
+    roughness: 0.20,
+    envMapIntensity: GARAGE_CONFIG.envIntensity.rim,
+    side: THREE.DoubleSide,
+  }),
+};
+
+// Solid = clay matcap shading (Studio). Garage = PBR reflecting the garage environment. Wireframe = lines.
+export function applyShading(root, mode, { inGarage = false } = {}) {
+  const useGarage = inGarage && mode === 'solid';
   root.traverse((o) => {
     if (!o.isMesh) return;
     const key = o.userData.material;
-    o.material = mode === 'wire' ? wire : mode === 'silhouette' ? silhouette[key] : materials[key];
+    o.material = mode === 'wire'
+      ? wire
+      : mode === 'silhouette'
+        ? silhouette[key]
+        : useGarage
+          ? garageMaterials[key]
+          : materials[key];
+    o.castShadow = useGarage;
+    o.receiveShadow = useGarage;
   });
 }
 

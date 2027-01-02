@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { GARAGE_CONFIG } from './config.js';
 import { picture, POOL, random, spot } from './paint.js';
 import { ROOM } from './props.js';
+import { createWallPBR } from './textures.js';
 import { GARAGE_DARK } from '../framing.js';
 
 // One picture per wall: ribbed petrol metal above, a concrete band below. Light, shade, grime
@@ -109,11 +111,24 @@ function paint(name, half) {
 
 export function createWall(name, half, place) {
   const map = paint(name, half);
+  const { roughnessMap, bumpMap } = createWallPBR(half, ROOM.height, BAND);
   const wall = new THREE.Mesh(
     new THREE.PlaneGeometry(2 * half, ROOM.height).translate(0, ROOM.height / 2, 0).applyMatrix4(place),
-    new THREE.MeshBasicMaterial({ map, color: map ? '#fff' : '#1c292e', transparent: true, dithering: true }),
+    new THREE.MeshStandardMaterial({
+      map,
+      roughnessMap,
+      roughness: 1.0,
+      bumpMap,
+      bumpScale: GARAGE_CONFIG.walls.bumpScale,
+      metalness: GARAGE_CONFIG.walls.metalness,
+      color: map ? '#d8dde0' : '#1c292e',
+      transparent: true,
+      dithering: true,
+      envMapIntensity: GARAGE_CONFIG.envIntensity.walls,
+    }),
   );
   wall.name = `${name}-wall`;
   wall.renderOrder = 1.5; // before the things that hang on it
+  wall.receiveShadow = true;
   return wall;
 }

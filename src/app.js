@@ -17,9 +17,11 @@ function placeCar(next, parts) {
   model?.dispose();
   car = next;
   model = createCar(car, parts);
+  model.setGarageMode(viewport.isGarageActive());
   viewport.scene.add(model.root);
   viewport.setCar(car.dimensions, car.shape.cabin.height);
 }
+viewport.onStageChange((on) => model?.setGarageMode(on));
 const installed = () => [...Object.values(model.mounted), ...Object.values(model.fitted)];
 placeCar(carFromAddress());
 

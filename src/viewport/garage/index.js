@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { createAtmosphere } from './atmosphere.js';
 import { createBatch } from './batch.js';
+import { GARAGE_CONFIG } from './config.js';
 import { createBay, createFloor } from './floor.js';
+import { buildGarageEnvMap, createGarageLights, createLedStrips } from './lighting.js';
 import { wear } from './paint.js';
 import { airHose, compressor, fiberglassBench, jackAndStands, kitRack, lamps, mouldShelf, pegboard, respirator, rollerDoor, ROOM, SIGN, socket, tireRack, toolCabinet, trim, wallSign, wallSkirts, workLight } from './props.js';
+import { createPropRoughness } from './textures.js';
 import { createWall } from './walls.js';
 
 // Body kit workshop around the car. Built once; changing the car only moves the bay lines.
@@ -64,22 +68,51 @@ const CONTENT = {
   },
 };
 
-export function createGarage() {
+export function createGarage(renderer = null) {
   const root = new THREE.Group();
   root.name = 'garage';
   const map = wear();
   if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  const material = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, dithering: true });
-  const solid = (batch, name) => {
-    const m = new THREE.Mesh(batch.build(), material.clone());
+  const propRoughness = createPropRoughness();
+  const envTarget = buildGarageEnvMap(renderer);
+  const fog = new THREE.FogExp2(GARAGE_CONFIG.fogColor, GARAGE_CONFIG.fogDensity);
+
+  // Subtle unlit material for bay lines, contact shadow, and the glowing MOTOBILIST sign.
+  const bayMat = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, dithering: true });
+  // PBR material for workshop props so they catch overhead LED highlights & cast/receive shadows.
+  const propMat = new THREE.MeshStandardMaterial({
+    map,
+    roughnessMap: propRoughness,
+    roughness: 1.0,
+    bumpMap: propRoughness,
+    bumpScale: 0.004,
+    metalness: 0.24,
+    vertexColors: true,
+    transparent: true,
+    side: THREE.DoubleSide,
+    dithering: true,
+    envMapIntensity: GARAGE_CONFIG.envIntensity.props,
+  });
+  const solid = (batch, name, { lit = true, shadow = true } = {}) => {
+    const base = lit ? propMat : bayMat;
+    const m = new THREE.Mesh(batch.build(), base.clone());
     m.name = name;
     m.renderOrder = 2;
+    if (lit && shadow) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
     root.add(m);
     return m;
   };
 
+  const lights = createGarageLights();
+  const { group: ledStrips, material: ledMat } = createLedStrips();
+  const atmosphere = createAtmosphere();
+  root.add(lights, ledStrips, atmosphere.group);
+
   const floor = createFloor();
-  const { bay, fit } = createBay(material);
+  const { bay, fit } = createBay(bayMat);
   bay.renderOrder = 1;
   root.add(floor, bay);
 
@@ -90,7 +123,7 @@ export function createGarage() {
       const b = createBatch(place);
       CONTENT[name][kind](b);
       boxes.push(...b.boxes.map((o) => ({ ...o, mesh: `${name}-${kind}` })));
-      const m = solid(b, `${name}-${kind}`);
+      const m = solid(b, `${name}-${kind}`, { lit: true, shadow: kind === 'loose' });
       if (!m.geometry.index.count) m.removeFromParent();
       return m;
     });
@@ -102,10 +135,10 @@ export function createGarage() {
   });
   // The sign and the skirts slide along the back wall, see SIGN.
   const onBack = new THREE.Matrix4().setPosition(...WALLS.back[0]);
-  const [sign, skirts] = [['sign', wallSign], ['skirts', wallSkirts]].map(([name, make]) => {
+  const [sign, skirts] = [['sign', wallSign, false], ['skirts', wallSkirts, true]].map(([name, make, isLit]) => {
     const b = createBatch(onBack);
     make(b);
-    const m = solid(b, name);
+    const m = solid(b, name, { lit: isLit, shadow: false });
     for (const { name: object, box } of b.boxes) {
       for (const spot of [SIGN.wide, SIGN.front, SIGN.frontShort, SIGN.side, SIGN.rear]) {
         boxes.push({ name: object, mesh: name, box: box.clone().translate(new THREE.Vector3(spot[name], 0, 0)) });
@@ -123,7 +156,7 @@ export function createGarage() {
   const hanging = createBatch();
   lamps(hanging);
   boxes.push(...hanging.boxes.map((o) => ({ ...o, mesh: 'lamps' })));
-  const tubes = solid(hanging, 'lamps');
+  const tubes = solid(hanging, 'lamps', { lit: false, shadow: false });
 
   const show = (m, k) => {
     m.visible = k > 0.01;
@@ -131,7 +164,10 @@ export function createGarage() {
   };
   const step = THREE.MathUtils.smoothstep;
   return {
-    root, boxes,
+    root,
+    boxes,
+    fog,
+    envMap: envTarget?.texture ?? null,
     fit,
     // Shows what may be seen from this camera position. Called right before every frame.
     update({ x, y, z }, aspect = 2) {
@@ -151,14 +187,34 @@ export function createGarage() {
         for (const m of [sign, skirts]) show(m, k * (narrow ? step(Math.abs(Math.abs(turn) - 0.45), 0.02, 0.16) : 1));
       }
       // Seen from above the tubes would cover the car; in the plain views only their ends show.
-      show(tubes, (1 - step(y, 2.9, 3.2)) * (1 - step(lined, 0.972, 0.995)));
+      const lampAlpha = (1 - step(y, 2.9, 3.2)) * (1 - step(lined, 0.972, 0.995));
+      show(tubes, lampAlpha);
+      ledStrips.visible = lampAlpha > 0.01;
+      ledMat.opacity = lampAlpha;
+      atmosphere.update(lampAlpha);
     },
     dispose() {
+      atmosphere.dispose();
+      envTarget?.dispose();
+      const geos = new Set();
+      const mats = new Set();
+      const texs = new Set();
       root.traverse((o) => {
-        o.geometry?.dispose();
-        o.material?.map?.dispose();
-        o.material?.dispose();
+        if (o.geometry) geos.add(o.geometry);
+        if (o.material) {
+          mats.add(o.material);
+          for (const key of ['map', 'roughnessMap', 'bumpMap', 'aoMap', 'alphaMap']) {
+            if (o.material[key]) texs.add(o.material[key]);
+          }
+        }
       });
+      if (propRoughness) texs.add(propRoughness);
+      if (map) texs.add(map);
+      mats.add(bayMat);
+      mats.add(propMat);
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      for (const t of texs) t.dispose();
     },
   };
 }

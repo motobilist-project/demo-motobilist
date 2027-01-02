@@ -315,11 +315,17 @@ export function rollerDoor(b, width, opening) {
 // --- Building -------------------------------------------------------------------------------
 export const ROOM = { x: 4.3, z: 3.6, height: 3.6 };
 
-// Strip on top of the concrete band, and a skirting board. The wall itself is in walls.js.
+// Strip on top of the concrete band, skirting board, and dark steel corner columns.
 export function trim(b, half) {
   b.object('lis dinding', () => {
     b.block(2 * half, 0.025, 0.012, 0, 1.18, 0.006, 0.17);
     b.block(2 * half, 0.1, 0.02, 0, 0, 0.01, 0.13);
+    // Corner I-beam steel columns framing the workshop bay for architectural depth.
+    for (const side of [-1, 1]) {
+      const cx = side * (half - 0.09);
+      b.block(0.14, ROOM.height, 0.14, cx, 0, 0.07, 0.14);
+      b.block(0.18, 0.12, 0.18, cx, 0, 0.09, 0.11); // steel baseplate
+    }
   });
 }
 

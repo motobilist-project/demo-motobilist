@@ -200,7 +200,7 @@ async function stage() {
       const quiz = await open('?uji=1', { before: `Math.random = () => 0.3; try { localStorage.setItem('motobilist-latar', '${choice}'); } catch {}` });
       await quiz.waitForSelector('[data-ready=solid]');
       assert(!(await quiz.$('#stages')));
-      assert((await quiz.innerText('footer')).includes('Legalitas pemasangan belum diverifikasi'));
+      assert((await quiz.innerText('footer')).includes('Legalitas belum diverifikasi'));
       shots.push((await quiz.screenshot()).toString('base64'));
       await quiz.close();
     }
@@ -293,7 +293,7 @@ async function layout([width, height]) {
     // The sign check in check-garage.mjs counts on this corner being no larger.
     corner: (() => { const [v, s] = ['#viewport', '#stages'].map((q) => document.querySelector(q).getBoundingClientRect()); return v.right - s.left <= 136 && s.bottom - v.top <= 46; })(),
     note: [...document.querySelectorAll('#label, #label small')].every((e) => e.getBoundingClientRect().width > 0)
-      && /Desain konsep, belum dijual\.\s+Legalitas pemasangan belum diverifikasi/.test(document.querySelector('#label').innerText),
+      && /Original design, not commercial\.\s+Legalitas belum diverifikasi/.test(document.querySelector('#label').innerText),
   }));
   await test(`tata letak ${width}x${height}`, async () => {
     const seen = [];

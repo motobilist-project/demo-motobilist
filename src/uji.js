@@ -125,6 +125,6 @@ document.getElementById('app').replaceWith(el('div', { id: 'uji' },
   el('header', {}, el('strong', { textContent: `Uji tanpa label: ${car.name}` }), toggle),
   el('p', { className: 'hint', textContent: 'Geser ke samping untuk melihat semua varian. Ketuk gambar untuk memperbesar.' }),
   ...list,
-  el('footer', {}, reveal, el('small', { textContent: 'Prototype Project Motobilist. Desain konsep, belum dijual. Legalitas pemasangan belum diverifikasi.' })),
+  el('footer', {}, reveal, el('small', { textContent: 'Prototype Project Motobilist. Original design, not commercial. Legalitas belum diverifikasi.' })),
   dialog));
 show();

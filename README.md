@@ -1,6 +1,6 @@
 # Motobilist prototype
 
-Konfigurator body kit 3D. Prototype Project Motobilist. Desain konsep, belum dijual.
+Konfigurator body kit 3D. Prototype Project Motobilist. Original design, not commercial.
 
 ## Menjalankan (Windows, Node sudah terpasang)
 

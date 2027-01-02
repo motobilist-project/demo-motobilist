@@ -104,6 +104,8 @@ const REFERENCES = {
   'jalan-c': /^Kit[ _]Jalan[ _]C\./i,
   'lintasan-b': /^Kit[ _]Lintasan[ _]B\./i,
   'lintasan-c': /^Kit[ _]Lintasan[ _]C\./i,
+  'bilah-c': /^Kit[ _]Modern[ _]Cut\./i,
+  'warisan-c': /^Kit[ _]Old[ _]Style\./i,
 };
 async function captureReference(kit, file) {
   const page = await open(1664, 1000, 1);

@@ -4,5 +4,7 @@
   "jalan-c": ["lip-spoiler"],
   "lintasan-a": ["canard"],
   "lintasan-b": ["canard", "hood-vent", "fender-vent", "lip-spoiler"],
-  "lintasan-c": ["hood-vent", "fender-vent", "lip-spoiler"]
+  "lintasan-c": ["hood-vent", "fender-vent", "lip-spoiler"],
+  "bilah-c": ["hood-vent", "lip-spoiler"],
+  "warisan-c": ["hood-vent", "fender-vent", "lip-spoiler"]
 }

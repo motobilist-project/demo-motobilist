@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // can use the same numbers without a browser.
 
 export const FOV = 32;
+export const GARAGE_DARK = '#12181a'; // around the garage; floor and walls fade into it
 
 // Camera directions for the preset views.
 const VIEWS = {

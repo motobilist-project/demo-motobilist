@@ -57,6 +57,8 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
   #display button { padding: 0 12px; }
 }
 
+#no3d { margin: auto; max-width: 36ch; padding: 24px; font-size: 16px; line-height: 1.5; text-align: center; }
+
 /* Unlabelled comparison page (?uji=1). */
 #uji { height: 100vh; height: 100dvh; overflow-y: auto; }
 #uji header { position: sticky; top: 0; z-index: 1; background: #2b2b2b; }

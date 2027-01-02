@@ -40,6 +40,8 @@ async function open(width, height, scale, address = url) {
   page.on('console', (m) => m.type() === 'error' && !/404/.test(m.text()) && errors.push(m.text()));
   await page.addInitScript((name) => localStorage.setItem('motobilist-latar', name), inGarage ? 'garage' : 'studio');
   await page.goto(address);
+  // The garage arrives after the car.
+  if (inGarage) await page.waitForSelector('#viewport[data-shown=garage]');
   return page;
 }
 

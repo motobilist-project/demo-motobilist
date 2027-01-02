@@ -5,7 +5,6 @@ import presets from './data/presets.json';
 import { SLOTS } from './kits/index.js';
 import { createCar } from './viewport/car.js';
 import { playInstall, stopInstall } from './viewport/install.js';
-import { createGarage } from './viewport/garage/index.js';
 import { createViewport } from './viewport/viewport.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,7 +48,7 @@ const STAGE = 'motobilist-latar';
 const stages = $('stages');
 function showStage(name) {
   for (const b of stages.children) b.setAttribute('aria-pressed', String(b.dataset.stage === name));
-  viewport.setStage(name === 'garage', createGarage);
+  viewport.setStage(name === 'garage', () => import('./viewport/garage/index.js').then((m) => m.createGarage));
 }
 const stored = () => {
   try { return localStorage.getItem(STAGE); } catch { return null; } // storage may be blocked

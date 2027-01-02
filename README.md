@@ -1,6 +1,6 @@
 # Motobilist prototype
 
-Konfigurator body kit 3D. Prototype Project Motobilist. Original design, not commercial!
+Konfigurator body kit 3D. Prototype Project Motobilist. Desain konsep, belum dijual.
 
 ## Menjalankan (Windows, Node sudah terpasang)
 
@@ -33,7 +33,7 @@ atau `?mobil=suv`. Kit dan aksesori tetap terpasang saat bodi diganti. Aksesori 
 diingat, lalu dipasang lagi begitu bodi atau bumpernya cocok.
 
 Latar: tombol Studio / Garasi di kanan atas gambar. Garasi jadi awal, dan pilihan terakhir diingat di
-browser. Wireframe selalu memakai latar Studio supaya garisnya terbaca. Halaman uji selalu Studio.
+browser. Garasi dimuat setelah mobil tampil; kalau gagal dimuat, mobil tetap tampil di latar Studio. Wireframe selalu memakai latar Studio supaya garisnya terbaca. Halaman uji selalu Studio.
 
 Uji tanpa label: buka alamat yang sama dengan `?uji=1` (bodi lain: `?uji=1&mobil=suv`). Paling banyak lima varian per bagian, urutan
 diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false` di `src/data/parts.json`. Ada mode siluet, dan jawabannya di tombol paling bawah.
@@ -64,9 +64,10 @@ diacak tiap dibuka, hanya huruf. Pilih variannya lewat `"uji": true` atau `false
 - `src/viewport/install.js`: animasi part baru masuk dari arah pemasangannya.
 - `src/viewport/viewport.js`: latar, render, dan gerak kamera. `framing.js`: posisi kamera tiap tombol
   tampilan, termasuk sudut khusus garasi (`GARAGE`).
-- `src/viewport/garage/`: bengkel di sekitar mobil, dibuat sekali saat pertama ditampilkan.
+- `src/viewport/garage/`: bengkel berwarna di sekitar mobil, dibuat sekali saat pertama ditampilkan.
   `index.js`: susunan tiap dinding dan kapan dinding disembunyikan. `props.js`: semua benda, rak kit,
-  dan ukuran ruang (`ROOM`, `SHELF`). `floor.js`: lantai, garis bay, dan bayangan mobil.
+  palet warna, dan ukuran ruang (`ROOM`, `SHELF`). `walls.js`: gambar dinding. `paint.js`: alat gambar
+  tekstur dan goresan benda. `floor.js`: lantai, garis bay, dan bayangan mobil.
   `sign.js`: huruf MOTOBILIST. Di layar sempit tulisannya pindah ke bagian dinding yang terlihat (`SIGN`). `batch.js`: menggabung benda jadi satu mesh per dinding.
   Bumper dan skirt di rak dibuat oleh generator kit yang sama dengan yang dipakai mobil.
 - `src/geometry/`: pembuat panel melengkung dari pola datar.
@@ -118,5 +119,5 @@ mana pun. Semuanya bisa diubah di data.
 - Harga di `parts.json` masih "[isi]".
 - Kemasukakalan untuk fiberglass, titik baut, dan legalitas belum diperiksa siapa pun.
 
-Aset: semua geometri dan matcap dibuat lewat kode. Tidak ada aset pihak ketiga.
+Aset: semua geometri, matcap, dan tekstur garasi dibuat lewat kode. Tidak ada aset pihak ketiga.
 Library: three.js (MIT), Vite (MIT), Playwright (Apache 2.0, hanya untuk screenshot).

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { FOV, frame } from './framing.js';
+import { FOV, frame, GARAGE_DARK } from './framing.js';
 
 // Keeps the car whole in the garage: the camera target may only move near it.
 const REACH = new THREE.Vector3(1.6, 1.5, 0.9);
@@ -35,16 +35,21 @@ export function createViewport(container) {
     axis(new THREE.Vector3(0, 0.002, -10), new THREE.Vector3(0, 0.002, 10), '#6c6c6c'),
   );
 
-  // The garage is made the first time it is shown and then kept.
+  // The garage is fetched and built the first time it is wanted, after the car is on screen, and
+  // then kept. Until then the car stands in the dark; if it cannot be had, in the studio.
+  const dark = new THREE.Color(GARAGE_DARK);
   let garage = null;
+  let coming = null;
+  let missing = false;
   let inGarage = false; // chosen by the user
   let bare = false; // wireframe is hard to read in front of the garage, so it borrows the studio
   let size = { length: 4.4, width: 1.8, height: 1.29 };
   function showStage() {
-    const on = inGarage && !bare;
+    const on = inGarage && !bare && !missing;
     studio.visible = !on;
     if (garage) garage.root.visible = on;
-    scene.background = on ? garage.background : plain;
+    scene.background = on ? dark : plain;
+    container.dataset.shown = !on ? 'studio' : garage ? 'garage' : 'waiting';
   }
   // Keep the camera out of the car, the floor and the walls while the user moves it.
   const keep = new THREE.Vector3();
@@ -67,7 +72,7 @@ export function createViewport(container) {
   const draw = () => {
     if (inGarage) {
       constrain();
-      garage.update(camera.position, camera.aspect);
+      garage?.update(camera.position, camera.aspect);
     }
     renderer.render(scene, camera);
   };
@@ -179,14 +184,22 @@ export function createViewport(container) {
       garage?.fit(size);
       if (!userMoved) setView(currentView);
     },
-    // `make` builds the garage; it is only called when it is needed for the first time.
-    setStage(on, make) {
-      if (on && !garage) {
-        garage = make();
-        garage.fit(size);
-        scene.add(garage.root);
-      }
+    // `load` returns a promise of the function that builds the garage.
+    setStage(on, load) {
       inGarage = on;
+      // Two frames and a pause: the car is drawn before the work for the garage starts.
+      if (on) coming ??= new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))); })
+        .then(load)
+        .then((make) => {
+          garage = make();
+          garage.fit(size);
+          scene.add(garage.root);
+        })
+        .catch(() => { missing = true; })
+        .then(() => {
+          showStage();
+          render();
+        });
       if (!on) controls.minDistance = 3;
       showStage();
       if (!userMoved) setView(currentView);

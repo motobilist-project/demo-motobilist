@@ -34,13 +34,14 @@ const spy = () => {
     P[k] = function count(...a) { window.gl.draws++; return draw.apply(this, a); };
   }
 };
-async function open(query = '', { before, ...options } = {}) {
+async function open(query = '', { before, prepare, ready = '#viewport[data-shown=garage], #viewport[data-shown=studio], #uji', ...options } = {}) {
   const page = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, reducedMotion: 'reduce', ...options });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(spy);
   if (before) await page.addInitScript(before);
+  await prepare?.(page);
   await page.goto(url + query);
-  await page.waitForSelector('#variants button, #uji');
+  await page.waitForSelector(ready);
   return page;
 }
 const tools = (page) => ({
@@ -131,6 +132,7 @@ async function stage() {
     assert.equal(await shown(page), 'garage');
   });
   await test('wireframe di garasi memakai latar Studio, lalu kembali', async () => {
+    await page.waitForSelector('#viewport[data-shown=garage]');
     const garage = await corner(page);
     await page.tap('#wire');
     const wire = await corner(page);
@@ -148,6 +150,49 @@ async function stage() {
     await blocked.tap('[data-stage=studio]');
     assert.equal(await shown(blocked), 'studio');
     await blocked.close();
+  });
+  // The garage is an extra: without it, or without its pictures, the configurator must still work.
+  const usable = async (p) => {
+    await p.tap('[data-key=family-bilah]');
+    assert.equal(await tools(p).pressed('family-bilah'), 'true');
+  };
+  await test('mobil tampil sebelum garasi datang', async () => {
+    let release;
+    const held = new Promise((done) => { release = done; });
+    const early = await open('', { ready: '#viewport[data-shown=waiting]', prepare: (p) => p.route(/garage-.*\.js/, async (route) => { await held; await route.continue(); }) });
+    await tools(early).settle();
+    assert(await early.evaluate(() => window.gl.draws) > 50, 'mobil belum digambar');
+    await usable(early);
+    release();
+    await early.waitForSelector('#viewport[data-shown=garage]');
+    await early.close();
+  });
+  await test('garasi gagal dimuat: pindah ke latar Studio', async () => {
+    const without = await open('', { prepare: (p) => p.route(/garage-.*\.js/, (route) => route.abort()) });
+    assert.equal(await without.getAttribute('#viewport', 'data-shown'), 'studio');
+    await usable(without);
+    await without.close();
+  });
+  await test('tekstur gagal dibuat: garasi memakai warna polos', async () => {
+    const plain = await open('', { before: () => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function context(kind, ...rest) { return kind === '2d' && this.width > 300 ? null : get.call(this, kind, ...rest); };
+    } });
+    assert.equal(await plain.getAttribute('#viewport', 'data-shown'), 'garage');
+    await usable(plain);
+    await plain.screenshot({ path: 'shots/ui-polos.png' });
+    await plain.close();
+  });
+  await test('tanpa WebGL muncul pesan, di halaman utama dan halaman uji', async () => {
+    for (const query of ['', '?uji=1']) {
+      const none = await open(query, { ready: '#no3d', before: () => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function context(kind, ...rest) { return kind.startsWith('webgl') ? null : get.call(this, kind, ...rest); };
+      } });
+      assert.equal(await none.innerText('#no3d'), 'Perangkat atau browser ini tidak bisa menampilkan 3D. Coba buka di Chrome atau Safari terbaru.');
+      if (!query) await none.screenshot({ path: 'shots/ui-tanpa-webgl.png' });
+      await none.close();
+    }
   });
   await test('halaman uji selalu Studio dan tetap ada catatan', async () => {
     const shots = [];
@@ -248,7 +293,7 @@ async function layout([width, height]) {
     // The sign check in check-garage.mjs counts on this corner being no larger.
     corner: (() => { const [v, s] = ['#viewport', '#stages'].map((q) => document.querySelector(q).getBoundingClientRect()); return v.right - s.left <= 136 && s.bottom - v.top <= 46; })(),
     note: [...document.querySelectorAll('#label, #label small')].every((e) => e.getBoundingClientRect().width > 0)
-      && /Legalitas pemasangan belum diverifikasi/.test(document.querySelector('#label').innerText),
+      && /Desain konsep, belum dijual\.\s+Legalitas pemasangan belum diverifikasi/.test(document.querySelector('#label').innerText),
   }));
   await test(`tata letak ${width}x${height}`, async () => {
     const seen = [];

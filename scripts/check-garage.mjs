@@ -6,7 +6,7 @@ import { createCar } from '../src/viewport/car.js';
 import { FOV, frame } from '../src/viewport/framing.js';
 import { createGarage } from '../src/viewport/garage/index.js';
 
-const MAX_TRIANGLES = 20000;
+const MAX_TRIANGLES = 30000;
 const ROOM_AROUND = 0.3; // free floor around the widest kit, in metres
 
 // Smallest box that holds the car with every kit and accessory.

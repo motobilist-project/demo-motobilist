@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { createBatch } from './batch.js';
-import { createBay, createFloor, VOID } from './floor.js';
-import { compressor, fiberglassBench, jackAndStands, kitRack, lamps, mouldShelf, pegboard, respirator, rollerDoor, ROOM, SHELF, SIGN, socket, tireRack, toolCabinet, wall, wallSign, wallSkirts, workLight } from './props.js';
+import { createBay, createFloor } from './floor.js';
+import { wear } from './paint.js';
+import { airHose, compressor, fiberglassBench, jackAndStands, kitRack, lamps, mouldShelf, pegboard, respirator, rollerDoor, ROOM, SIGN, socket, tireRack, toolCabinet, trim, wallSign, wallSkirts, workLight } from './props.js';
+import { createWall } from './walls.js';
 
 // Body kit workshop around the car. Built once; changing the car only moves the bay lines.
 //
@@ -16,12 +18,11 @@ const WALLS = {
   tail: [[-ROOM.x, 0, 0], Math.PI / 2, [1, 0]],
   door: [[ROOM.x, 0, 0], -Math.PI / 2, [-1, 0]],
 };
-const NIGHT = parseInt(VOID.slice(1, 3), 16) / 255;
 
 const CONTENT = {
   back: {
     fixed(b) {
-      wall(b, ROOM.x, NIGHT, { lights: [[-1.4, 2.6, 1], [1.4, 2.6, 1]], cast: [[-4, 4, SHELF - 0.03]] });
+      trim(b, ROOM.x);
       kitRack(b);
       socket(b, 0.35);
     },
@@ -32,7 +33,7 @@ const CONTENT = {
   },
   tail: {
     fixed(b) {
-      wall(b, ROOM.z, NIGHT, { lights: [[-1, 2.1, 1.1], [1.8, 2.6, 0.7]], cast: [[-2.1, 2.3, SHELF - 0.03]] });
+      trim(b, ROOM.z);
       mouldShelf(b, 0.1);
     },
     loose(b) {
@@ -41,18 +42,19 @@ const CONTENT = {
       respirator(b, 0.25, 1.62);
       workLight(b, 1.15, 0.6);
       compressor(b, 2.55);
+      airHose(b, 2.5, 1.62);
     },
   },
   door: {
     fixed(b) {
-      wall(b, ROOM.z, NIGHT, { lights: [[-2.6, 2.3, 0.8], [2.6, 2.3, 0.8]] });
+      trim(b, ROOM.z);
       rollerDoor(b, 3.1, 1.3);
     },
     loose() {},
   },
   front: {
     fixed(b) {
-      wall(b, ROOM.x, NIGHT, { lights: [[-1.4, 2.4, 1], [1.6, 2.4, 1]] });
+      trim(b, ROOM.x);
       socket(b, -0.9);
     },
     loose(b) {
@@ -65,7 +67,9 @@ const CONTENT = {
 export function createGarage() {
   const root = new THREE.Group();
   root.name = 'garage';
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, dithering: true });
+  const map = wear();
+  if (map) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const material = new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true, dithering: true });
   const solid = (batch, name) => {
     const m = new THREE.Mesh(batch.build(), material.clone());
     m.name = name;
@@ -90,7 +94,11 @@ export function createGarage() {
       if (!m.geometry.index.count) m.removeFromParent();
       return m;
     });
-    return { name, inward, fixed: parts[0], loose: parts[1] };
+    const half = name === 'back' || name === 'front' ? ROOM.x : ROOM.z;
+    const pane = createWall(name, half, place);
+    root.add(pane);
+    boxes.push({ name: 'dinding', mesh: pane.name, box: new THREE.Box3().setFromObject(pane).expandByVector(new THREE.Vector3(0.01, 0, 0.01)) });
+    return { name, inward, pane, fixed: parts[0], loose: parts[1] };
   });
   // The sign and the skirts slide along the back wall, see SIGN.
   const onBack = new THREE.Matrix4().setPosition(...WALLS.back[0]);
@@ -123,7 +131,7 @@ export function createGarage() {
   };
   const step = THREE.MathUtils.smoothstep;
   return {
-    root, boxes, background: new THREE.Color(VOID),
+    root, boxes,
     fit,
     // Shows what may be seen from this camera position. Called right before every frame.
     update({ x, y, z }, aspect = 2) {
@@ -133,7 +141,8 @@ export function createGarage() {
         const depth = x * w.inward[0] + z * w.inward[1];
         const k = step(depth / far, 0.1, 0.3) * step(depth, 0.2, 0.9);
         show(w.fixed, k);
-        show(w.loose, k * (1 - step(lined, 0.972, 0.995)));
+        show(w.pane, k);
+        show(w.loose, k * (1 - step(lined, 0.95, 0.975))); // gone in the 3D side view too
         if (w.name !== 'back') continue;
         // On narrow screens the sign fades out, moves and fades in again while turning.
         const turn = x / Math.hypot(x, z || 1e-6);
